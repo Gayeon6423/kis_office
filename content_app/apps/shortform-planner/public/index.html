@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>숏폼 플래너</title>
+    <link rel="stylesheet" href="/src/styles.css">
+    <link rel="stylesheet" href="/src/board.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <strong>숏폼 플래너</strong>
+      </div>
+      <nav class="steps" aria-label="기획 파이프라인">
+        <span class="step active" data-step="research">소재 리서치</span>
+        <span class="step" data-step="hooks">훅 기획</span>
+        <span class="step" data-step="scenes">장면 구성</span>
+        <span class="step" data-step="complete">스토리보드 완성</span>
+      </nav>
+      <button id="settingsButton" class="ghost-button" type="button">설정</button>
+    </header>
+
+    <main class="workspace">
+      <aside class="control-panel" aria-label="기획 대화">
+        <section id="chatThread" class="chat-thread" aria-live="polite"></section>
+
+        <section class="hooks-section" aria-label="훅 5안">
+          <div class="section-heading">
+            <strong>훅 5안</strong>
+            <span id="hookCount">0 / 5</span>
+          </div>
+          <div id="hookList" class="hook-list"></div>
+        </section>
+
+        <form id="topicForm" class="composer">
+          <label for="topicInput">주제</label>
+          <textarea id="topicInput" name="topic" rows="3" placeholder="예: 혼자 일하는 대표가 AI 직원을 운영하는 방법"></textarea>
+          <div class="control-grid">
+            <label for="platformSelect">플랫폼
+              <select id="platformSelect">
+                <option value="릴스">릴스</option>
+                <option value="쇼츠">쇼츠</option>
+                <option value="틱톡">틱톡</option>
+              </select>
+            </label>
+            <label for="durationSelect">길이
+              <select id="durationSelect">
+                <option value="30">30초</option>
+                <option value="45">45초</option>
+                <option value="60">60초</option>
+              </select>
+            </label>
+            <label for="modelSelect">모델
+              <select id="modelSelect">
+                <option value="codex" selected>GPT (ChatGPT 구독)</option>
+                <option value="claude">Claude (API 키)</option>
+                <option value="gemini">Gemini (API 키)</option>
+              </select>
+            </label>
+          </div>
+          <button id="hooksButton" class="primary-button full" type="submit">훅 5안 생성</button>
+        </form>
+      </aside>
+
+      <section class="board-panel" aria-label="스토리보드 보드">
+        <div class="board-toolbar">
+          <div>
+            <strong>스토리보드 보드</strong>
+            <span class="board-subtitle" id="boardSubtitle">장면을 생성하면 가로 타임라인이 준비됩니다.</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="sceneImagesButton" class="ghost-button" type="button" hidden>장면 이미지 생성</button>
+            <button id="copyScriptButton" class="ghost-button" type="button" disabled>촬영 대본 복사</button>
+            <button id="downloadJsonButton" class="ghost-button" type="button" disabled>JSON 다운로드</button>
+            <button id="downloadPngButton" class="primary-button" type="button" disabled>스토리보드 PNG</button>
+          </div>
+        </div>
+        <div id="boardScroll" class="board-scroll">
+          <div id="boardCapture" class="board-capture">
+            <div id="boardContent" class="board-content"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="detail-panel" aria-label="선택 장면 상세">
+        <header class="detail-header">
+          <div>
+            <strong>장면 상세</strong>
+            <span id="detailStatus">장면을 선택하세요.</span>
+          </div>
+          <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+        </header>
+        <div id="sceneDetail" class="scene-detail"></div>
+      </aside>
+    </main>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <form method="dialog" class="settings-card">
+        <header>
+          <strong>API 키 설정</strong>
+          <button class="ghost-button" value="cancel" type="submit">닫기</button>
+        </header>
+        <p id="apiKeyDescription">입력한 키는 이 브라우저에만 저장되며 생성 요청에만 사용됩니다.</p>
+        <div id="codexCliHint" hidden>
+        <div class="codex-box">
+          <strong>GPT 구독으로 쓰기 (API 키 없음)</strong>
+          <p>모델을 <b>GPT (ChatGPT 구독)</b>으로 두면 이 컴퓨터에 로그인된 Codex가 대신 생성합니다. 키를 넣지 않아도 됩니다.</p>
+          <ol>
+            <li>터미널에서 <code>npm install -g @openai/codex</code></li>
+            <li><code>codex login</code> 을 치고 브라우저에서 ChatGPT 계정으로 로그인</li>
+            <li>이 앱으로 돌아와 생성 버튼</li>
+          </ol>
+          <p><a class="key-link" href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener">Codex 설치 안내 ↗</a></p>
+        </div>
+        </div>
+        <div id="apiKeyFields">
+          <label><span class="key-row">Claude API 키<a class="key-link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="claudeKeyInput" type="password" autocomplete="off"></label>
+          <label><span class="key-row">Gemini API 키<a class="key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="geminiKeyInput" type="password" autocomplete="off"></label>
+        </div>
+        <button id="saveSettingsButton" class="primary-button" value="default" type="button">저장</button>
+      </form>
+    </dialog>
+
+    <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.min.js"></script>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

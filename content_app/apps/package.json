@@ -1,0 +1,11 @@
+{
+  "name": "makefamily-content-apps",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node hub/server.js",
+    "blog": "node blog-writer/server.js",
+    "cardnews": "node cardnews-writer/server.js",
+    "shortform": "node shortform-planner/server.js"
+  }
+}

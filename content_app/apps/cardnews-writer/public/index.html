@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>카드뉴스 메이커</title>
+    <link rel="stylesheet" href="/src/cards.css">
+    <link rel="stylesheet" href="/src/styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <strong>카드뉴스 메이커</strong>
+      </div>
+      <nav class="steps" aria-label="카드뉴스 파이프라인">
+        <button class="step active" data-step="plan" type="button">주제 기획</button>
+        <button class="step" data-step="copy" type="button">카피 작성</button>
+        <button class="step" data-step="design" type="button">디자인</button>
+        <button class="step" data-step="review" type="button">검수·발행 준비</button>
+      </nav>
+      <button id="settingsButton" class="ghost-button" type="button">설정</button>
+    </header>
+
+    <main class="workspace">
+      <aside class="control-panel">
+        <section class="chat-thread" id="chatThread" aria-live="polite"></section>
+        <form class="composer" id="topicForm">
+          <label for="topicInput">카드뉴스 주제</label>
+          <div class="input-row">
+            <input id="topicInput" name="topic" autocomplete="off" placeholder="예: AI 직원에게 업무를 맡기는 시작법">
+            <button class="primary-button" type="submit">생성 시작</button>
+          </div>
+        </form>
+        <section class="controls" aria-label="생성 설정">
+          <div class="field">
+            <label for="cardCountSelect">장수</label>
+            <select id="cardCountSelect">
+              <option value="5">5장</option>
+              <option value="7" selected>7장</option>
+              <option value="9">9장</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cardSizeSelect">사이즈</label>
+            <select id="cardSizeSelect">
+              <option value="4:5" selected>세로 4:5 (1080×1350)</option>
+              <option value="1:1">정사각 (1080×1080)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="toneSelect">톤</label>
+            <select id="toneSelect">
+              <option value="정보형">정보형</option>
+              <option value="스토리형">스토리형</option>
+              <option value="세일즈형">세일즈형</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="modelSelect">모델</label>
+            <select id="modelSelect">
+              <option value="codex" selected>GPT (ChatGPT 구독)</option>
+              <option value="claude">Claude (API 키)</option>
+              <option value="gemini">Gemini (API 키)</option>
+            </select>
+          </div>
+          <div class="field span">
+            <label for="brandNameInput">브랜드명</label>
+            <input id="brandNameInput" autocomplete="off" placeholder="선택 입력">
+          </div>
+          <div class="field span">
+            <label for="ctaTextInput">CTA 문구</label>
+            <input id="ctaTextInput" autocomplete="off" placeholder="예: 저장해두세요">
+          </div>
+        </section>
+      </aside>
+
+      <section class="deck-panel">
+        <header class="deck-toolbar">
+          <div class="status-line">
+            <span id="statusDot" class="status-dot"></span>
+            <span id="statusText">주제를 입력하면 카드 구성을 시작합니다.</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="reviewButton" class="ghost-button" type="button" disabled>검수 실행</button>
+            <button id="copyJsonButton" class="ghost-button" type="button" disabled>구성 JSON 복사</button>
+            <button id="downloadCardButton" class="ghost-button" type="button" disabled>카드별 PNG</button>
+            <button id="downloadZipButton" class="primary-button" type="button" disabled>PNG 일괄 다운로드</button>
+          </div>
+        </header>
+        <div id="cardGrid" class="card-grid" aria-label="카드뉴스 미리보기"></div>
+      </section>
+    </main>
+
+    <aside id="editDrawer" class="edit-drawer" aria-hidden="true">
+      <header class="drawer-header">
+        <div>
+          <span id="drawerRole" class="drawer-role"></span>
+          <strong id="drawerTitle">카드 편집</strong>
+        </div>
+        <button id="closeDrawerButton" class="ghost-button compact-button" type="button">닫기</button>
+      </header>
+      <div class="drawer-body">
+        <label for="toplineEditor">상단 라벨<input id="toplineEditor" type="text"></label>
+        <label for="titleEditor">제목 줄<textarea id="titleEditor" rows="4" placeholder="줄바꿈으로 구분"></textarea></label>
+        <label for="accentEditor">강조 단어<select id="accentEditor"></select></label>
+        <label for="bodyEditor">본문 줄<textarea id="bodyEditor" rows="7" placeholder="줄바꿈으로 구분"></textarea></label>
+        <label for="metaEditor">하단 보조 문구<input id="metaEditor" type="text"></label>
+        <p class="drawer-note">수정 내용은 카드에 바로 반영됩니다. 검수 실행으로 줄수와 표현을 다시 확인하세요.</p>
+      </div>
+    </aside>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <form method="dialog" class="settings-card">
+        <header>
+          <strong>API 키 설정</strong>
+          <button class="ghost-button" value="cancel" type="submit">닫기</button>
+        </header>
+                <div class="codex-box">
+          <strong>GPT 구독으로 쓰기 (API 키 없음)</strong>
+          <p>모델을 <b>GPT (ChatGPT 구독)</b>으로 두면 이 컴퓨터에 로그인된 Codex가 대신 생성합니다. 키를 넣지 않아도 됩니다.</p>
+          <ol>
+            <li>터미널에서 <code>npm install -g @openai/codex</code></li>
+            <li><code>codex login</code> 을 치고 브라우저에서 ChatGPT 계정으로 로그인</li>
+            <li>이 앱으로 돌아와 생성 버튼</li>
+          </ol>
+          <p><a class="key-link" href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener">Codex 설치 안내 ↗</a></p>
+        </div>
+        <label><span class="key-row">Claude API 키<a class="key-link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="claudeKeyInput" type="password" autocomplete="off"></label>
+        <label><span class="key-row">Gemini API 키<a class="key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="geminiKeyInput" type="password" autocomplete="off"></label>
+        <button id="saveSettingsButton" class="primary-button" value="default" type="button">저장</button>
+      </form>
+    </dialog>
+
+    <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

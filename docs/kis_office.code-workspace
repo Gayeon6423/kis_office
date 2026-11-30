@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"name": "kis_office",
+			"path": ".."
+		},
+		{
+			"name": "content_app",
+			"path": "../../../../Downloads/content_app"
+		},
+		{
+			"name": "100_roles",
+			"path": "../../../../Downloads/100_roles"
+		}
+	],
+	"settings": {}
+}

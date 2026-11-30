@@ -1,0 +1,389 @@
+:root {
+  --navy: #1f3a5f;
+  --navy-2: #31547f;
+  --amber: #f2a03d;
+  --ink: #172033;
+  --muted: #6b7585;
+  --line: #d9e0ea;
+  --surface: #ffffff;
+  --panel: #f4f7fb;
+  --soft: #edf2f7;
+  --fail: #b83a30;
+  --pass: #1f7a54;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 1060px;
+  height: 100vh;
+  overflow: hidden;
+  color: var(--ink);
+  background: #e9eef5;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.app-header {
+  height: 64px;
+  display: grid;
+  grid-template-columns: 260px 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding: 0 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--navy);
+  font-size: 18px;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--navy), var(--amber));
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.step {
+  min-width: 96px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f8fafc;
+  color: var(--muted);
+  cursor: default;
+}
+
+.step.active {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+
+.workspace {
+  height: calc(100vh - 64px);
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.control-panel {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  height: 100%;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.chat-thread {
+  overflow: auto;
+  min-height: 0;
+  padding: 18px;
+}
+
+.message {
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  line-height: 1.48;
+  font-size: 14px;
+}
+
+.message.user {
+  border-color: #cdd8e8;
+  background: #eef4fb;
+}
+
+.message strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.metric {
+  padding: 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+}
+
+.metric span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.metric b {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chip {
+  min-height: 28px;
+  border: 1px solid #cad5e3;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #fff;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.chip.selected {
+  border-color: var(--amber);
+  background: #fff4e5;
+}
+
+.composer,
+.controls {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.composer label,
+.field label,
+.settings-card label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.input-row {
+  display: grid;
+  grid-template-columns: 1fr 88px;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+input,
+select {
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: #fff;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.span {
+  grid-column: 1 / -1;
+}
+
+.primary-button,
+.ghost-button {
+  height: 38px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+.primary-button {
+  background: var(--navy);
+  color: #fff;
+}
+
+.primary-button:disabled,
+.ghost-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ghost-button {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--navy);
+}
+
+.editor-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 56px 1fr;
+  background: #f7f9fc;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #97a4b8;
+}
+
+.status-dot.active {
+  background: var(--amber);
+}
+
+.status-dot.done {
+  background: var(--pass);
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-surface {
+  overflow: auto;
+  padding: 34px 44px 64px;
+}
+
+.ProseMirror {
+  width: min(860px, 100%);
+  min-height: calc(100vh - 180px);
+  margin: 0 auto;
+  padding: 46px 56px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(31, 58, 95, 0.08);
+  outline: none;
+  line-height: 1.72;
+  font-size: 17px;
+}
+
+.ProseMirror h1 {
+  margin: 0 0 28px;
+  color: var(--navy);
+  font-size: 32px;
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+
+.ProseMirror blockquote {
+  margin: 28px 0 14px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--amber);
+  background: #f8fafc;
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.ProseMirror p {
+  margin: 0 0 18px;
+}
+
+.ProseMirror a {
+  color: var(--navy-2);
+  text-decoration: underline;
+}
+
+.image-prompt {
+  margin: 20px 0 26px;
+  padding: 18px;
+  border: 1px dashed #9eb1ca;
+  border-radius: 8px;
+  background: #fbfdff;
+  color: #4d5b6f;
+  font-size: 14px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.check.pass {
+  color: var(--pass);
+}
+
+.check.fail {
+  color: var(--fail);
+}
+
+.settings-dialog {
+  width: min(560px, calc(100vw - 40px));
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  box-shadow: 0 24px 80px rgba(23, 32, 51, 0.22);
+}
+
+.settings-dialog::backdrop {
+  background: rgba(23, 32, 51, 0.38);
+}
+
+.settings-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+
+.settings-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+/* 키 발급 링크·GPT 구독 안내 (2026-09-03) */
+.key-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.key-link { font-size: 12px; color: #3d6eff; text-decoration: none; white-space: nowrap; }
+.key-link:hover { text-decoration: underline; }
+.codex-box { border: 1px solid #3d6eff33; background: #3d6eff0d; border-radius: 10px; padding: 12px 14px; margin: 4px 0 10px; font-size: 13px; line-height: 1.55; }
+.codex-box strong { display: block; margin-bottom: 4px; }
+.codex-box ol { margin: 6px 0 6px 18px; padding: 0; }
+.codex-box code { background: #0001; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.codex-box p { margin: 4px 0; }

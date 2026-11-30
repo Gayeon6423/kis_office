@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>블로그 라이터</title>
+    <link rel="stylesheet" href="/src/styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <strong>블로그 라이터</strong>
+      </div>
+      <nav class="steps" aria-label="파이프라인">
+        <button class="step active" data-step="research">리서치</button>
+        <button class="step" data-step="draft">초안</button>
+        <button class="step" data-step="review">SEO 검수</button>
+        <button class="step" data-step="publish">발행 준비</button>
+      </nav>
+      <button id="settingsButton" class="ghost-button" type="button">설정</button>
+    </header>
+
+    <main class="workspace">
+      <aside class="control-panel">
+        <section class="chat-thread" id="chatThread" aria-live="polite"></section>
+
+        <form class="composer" id="keywordForm">
+          <label for="keywordInput">키워드</label>
+          <div class="input-row">
+            <input id="keywordInput" name="keyword" autocomplete="off" placeholder="예: AI 직원 사무실">
+            <button id="researchButton" class="primary-button" type="submit">리서치</button>
+          </div>
+        </form>
+
+        <section class="controls">
+          <div class="field">
+            <label for="styleSelect">스타일</label>
+            <select id="styleSelect">
+              <option value="info">정보성</option>
+              <option value="buy">구매성</option>
+              <option value="ad">광고성</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="modelSelect">모델</label>
+            <select id="modelSelect">
+              <option value="codex" selected>GPT (ChatGPT 구독)</option>
+              <option value="claude">Claude (API 키)</option>
+              <option value="gemini">Gemini (API 키)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="wordCountSelect">분량</label>
+            <select id="wordCountSelect">
+              <option value="800">800</option>
+              <option value="1500" selected>1500</option>
+              <option value="3000">3000</option>
+            </select>
+          </div>
+          <div class="field span">
+            <label for="ctaLinkInput">CTA 링크</label>
+            <input id="ctaLinkInput" placeholder="선택 입력">
+          </div>
+          <div class="field span">
+            <label for="ctaTextInput">CTA 문구</label>
+            <input id="ctaTextInput" placeholder="자세한 내용 확인">
+          </div>
+          <button id="generateButton" class="primary-button span" type="button">생성 시작</button>
+        </section>
+      </aside>
+
+      <section class="editor-panel">
+        <div class="editor-toolbar">
+          <div>
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">대기 중</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="copyHtmlButton" class="ghost-button" type="button" disabled>서식 복사</button>
+            <button id="copyMarkdownButton" class="ghost-button" type="button" disabled>마크다운 복사</button>
+          </div>
+        </div>
+        <div id="editor" class="editor-surface"></div>
+      </section>
+    </main>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <form method="dialog" class="settings-card">
+        <header>
+          <strong>API 키 설정</strong>
+          <button class="ghost-button" value="cancel" type="submit">닫기</button>
+        </header>
+                <div class="codex-box">
+          <strong>GPT 구독으로 쓰기 (API 키 없음)</strong>
+          <p>모델을 <b>GPT (ChatGPT 구독)</b>으로 두면 이 컴퓨터에 로그인된 Codex가 대신 생성합니다. 키를 넣지 않아도 됩니다.</p>
+          <ol>
+            <li>터미널에서 <code>npm install -g @openai/codex</code></li>
+            <li><code>codex login</code> 을 치고 브라우저에서 ChatGPT 계정으로 로그인</li>
+            <li>이 앱으로 돌아와 생성 버튼</li>
+          </ol>
+          <p><a class="key-link" href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener">Codex 설치 안내 ↗</a></p>
+        </div>
+        <label><span class="key-row">Claude API 키<a class="key-link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="claudeKeyInput" type="password" autocomplete="off"></label>
+        <label><span class="key-row">Gemini API 키<a class="key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="geminiKeyInput" type="password" autocomplete="off"></label>
+        <label><span class="key-row">네이버 검색광고 API KEY<a class="key-link" href="https://manage.searchad.naver.com/customers/self/tool/keys" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="naverSearchAdApiKeyInput" type="password" autocomplete="off"></label>
+        <label>네이버 검색광고 SECRET<input id="naverSearchAdSecretInput" type="password" autocomplete="off"></label>
+        <label>네이버 검색광고 CUSTOMER ID<input id="naverSearchAdCustomerIdInput" type="password" autocomplete="off"></label>
+        <label><span class="key-row">네이버 Client ID (개발자센터)<a class="key-link" href="https://developers.naver.com/apps/#/register" target="_blank" rel="noopener">발급받기 ↗</a></span><input id="naverClientIdInput" type="password" autocomplete="off"></label>
+        <label>네이버 Client Secret<input id="naverClientSecretInput" type="password" autocomplete="off"></label>
+        <button id="saveSettingsButton" class="primary-button" value="default" type="button">저장</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

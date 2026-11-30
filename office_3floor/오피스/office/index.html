@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>메이크콘텐츠 AI 오피스 — 3본부 15직원</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">MAKECONTENTS AI OFFICE</p>
+      <h1>메이크콘텐츠 AI 직원 오피스</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="pauseBtn" type="button" class="primary">일시정지</button>
+      <button id="sampleBtn" type="button">샘플 업무</button>
+      <button id="sampleAllBtn" type="button">3본부 동시 투입</button>
+      <button id="resetBtn" type="button">초기화</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel left">
+      <section class="card">
+        <div class="card-head"><h2>대표 지시</h2><span>CEO Command</span></div>
+        <form id="commandForm">
+          <textarea id="commandInput" rows="3" placeholder="예: 1인 대표 타깃으로 블로그 글 하나, 카드뉴스 7장, 숏츠 스토리보드까지"></textarea>
+          <button type="submit" class="primary">총괄 매니저에게 지시</button>
+        </form>
+      </section>
+      <section class="card grow">
+        <div class="card-head"><h2>진행 업무</h2><span id="queueCount">0개</span></div>
+        <div id="queueList" class="queue"></div>
+      </section>
+    </aside>
+
+    <section class="stage-wrap">
+      <div class="card stage-card">
+        <div class="card-head">
+          <h2>3층 오피스 — 블로그 · 카드뉴스 · 숏폼</h2>
+          <span class="legend">
+            <i style="--c:#8b95a7"></i>대기 <i style="--c:#2f6fed"></i>이동 <i style="--c:#15965f"></i>작업 <i style="--c:#d9822b"></i>검수 <i style="--c:#c2402f"></i>재작업 <i style="--c:#7b61ff"></i>완료
+          </span>
+        </div>
+        <div id="stage" class="stage">
+          <img id="stageBg" src="../characters/backgrounds/office_3floor_v1.png" alt="메이크콘텐츠 3층 오피스" draggable="false" />
+          <div id="chars"></div>
+          <div id="zoneDebug" class="zone-debug" hidden></div>
+        </div>
+        <div class="floor-tabs">
+          <span>3F 카드뉴스 · 숏폼 본부</span><span>2F 블로그 본부</span><span>1F 로비 · 총괄본부</span>
+        </div>
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>이벤트 스트림</h2><span id="eventCount">0 logs</span></div>
+        <div id="eventLog" class="events"></div>
+      </section>
+    </section>
+
+    <aside class="panel right">
+      <section class="card grow">
+        <div class="card-head"><h2>직원 15명</h2><span>Live</span></div>
+        <div id="agentList" class="agents"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>선택한 직원</h2><span id="selectedState">-</span></div>
+        <div id="agentDetail" class="detail"></div>
+      </section>
+    </aside>
+
+    <aside id="chatPanel" class="chat-panel" aria-labelledby="chatPanelTitle" hidden>
+      <header class="chat-panel__header">
+        <p class="chat-panel__kicker"><span aria-hidden="true"></span>OFFICE LIVE</p>
+        <h2 id="chatPanelTitle">실시간 지시 채널</h2>
+        <p>대표 1 · AI 직원 15</p>
+        <div class="chat-panel__dept-line" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </header>
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+    </aside>
+  </main>
+
+  <script src="core/events.js"></script>
+  <script src="src/app.js"></script>
+  <!-- 운영판 연결: 직원이 내보낸 칸반 상태 사본 + 연결 스크립트. 파일이 없으면 조용히 건너뛴다 -->
+  <script src="../kanban_status.js"></script>
+  <script src="src/kanban_live.js"></script>
+</body>
+</html>
