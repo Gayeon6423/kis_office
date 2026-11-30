@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIS AI 가상오피스 — 금융 5대 본부(AI개발자·PB·IB·홀세일·운용) 연쇄 작동</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">KOREA INVESTMENT &amp; SECURITIES · HERMES X COPILOT AI OFFICE</p>
+      <h1>KIS AI 직원 오피스 — 시장 이벤트 5대 본부 연쇄 시스템</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="presetRateBtn" type="button" class="event-chip" data-preset="rate_cut">📉 금리 25bp 인하</button>
+      <button id="presetCorpBtn" type="button" class="event-chip" data-preset="corp_disclosure">📢 대규모 수주 공시</button>
+      <button id="presetValueupBtn" type="button" class="event-chip" data-preset="valueup_buyback">💎 자사주 소각·밸류업</button>
+      <button id="presetFxBtn" type="button" class="event-chip" data-preset="fx_macro_shock">🌐 환율·CPI 쇼크</button>
+      <button id="pauseBtn" type="button" class="primary">일시정지</button>
+      <button id="resetBtn" type="button">초기화</button>
+    </div>
+  </header>
+
+  <!-- 5대 금융 본부 연쇄 파이프라인(Chain Reaction) 진행 표시줄 -->
+  <section class="chain-bar" aria-label="시장 이벤트 연쇄 작동 현황">
+    <div class="chain-bar__head">
+      <strong>실시간 연쇄 파이프라인 (Chain Reaction)</strong>
+      <span id="chainEventTitle">시장 이벤트를 선택하거나 직접 입력하면 5개 본부가 연쇄 작동합니다.</span>
+    </div>
+    <ol class="chain-steps" id="chainSteps">
+      <li class="chain-step" data-chain-dept="aidev">
+        <span class="chain-step__no">1</span>
+        <div>
+          <b>AI개발자 (1F)</b>
+          <small>공시·금리 파싱 &amp; 퀀트 시그널</small>
+        </div>
+      </li>
+      <li class="chain-step" data-chain-dept="ib">
+        <span class="chain-step__no">2</span>
+        <div>
+          <b>IB 본부 (2F)</b>
+          <small>기업가치·WACC·DCM 분석</small>
+        </div>
+      </li>
+      <li class="chain-step" data-chain-dept="trading">
+        <span class="chain-step__no">3</span>
+        <div>
+          <b>운용 본부 (3F)</b>
+          <small>듀레이션·섹터 비중·VaR 한도</small>
+        </div>
+      </li>
+      <li class="chain-step" data-chain-dept="wholesale">
+        <span class="chain-step__no">4</span>
+        <div>
+          <b>홀세일 본부 (3F)</b>
+          <small>연기금·기관 수급 &amp; 세일즈노트</small>
+        </div>
+      </li>
+      <li class="chain-step" data-chain-dept="pb">
+        <span class="chain-step__no">5</span>
+        <div>
+          <b>PB 본부 (2F)</b>
+          <small>WM 자산배분 제안서 &amp; 금소법</small>
+        </div>
+      </li>
+      <li class="chain-step" data-chain-dept="qa">
+        <span class="chain-step__no">✓</span>
+        <div>
+          <b>컴플라이언스 (1F)</b>
+          <small>금소법·내부통제 게이트 검수</small>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <main class="layout">
+    <aside class="panel left">
+      <section class="card">
+        <div class="card-head"><h2>시장 이벤트 입력</h2><span>Market Event Trigger</span></div>
+        <form id="commandForm">
+          <textarea id="commandInput" rows="3" placeholder="예: 한국은행 기준금리 25bp 인하 결정 / 삼성전자 HBM3E 2.8조원 공급계약 공시 / 금융지주 자사주 1조원 소각 공시"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="primary">5대 본부 연쇄 작동 시작</button>
+            <button type="button" id="copilotGenBtn" class="secondary" title="로컬 서버 실행 시 Copilot/Hermes 브리지로 심층 리포트 생성">⚡ AI 심층 브리프</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>연쇄 산출물 브리핑</h2><span id="artifactBadge">대기 중</span></div>
+        <div id="artifactBoard" class="artifact-board">
+          <div class="artifact-row" data-artifact-dept="aidev"><b>1. AI개발자</b><span>이벤트 대기 중</span></div>
+          <div class="artifact-row" data-artifact-dept="ib"><b>2. IB 본부</b><span>이벤트 대기 중</span></div>
+          <div class="artifact-row" data-artifact-dept="trading"><b>3. 운용 본부</b><span>이벤트 대기 중</span></div>
+          <div class="artifact-row" data-artifact-dept="wholesale"><b>4. 홀세일</b><span>이벤트 대기 중</span></div>
+          <div class="artifact-row" data-artifact-dept="pb"><b>5. PB 본부</b><span>이벤트 대기 중</span></div>
+        </div>
+      </section>
+
+      <section class="card grow">
+        <div class="card-head"><h2>진행 업무 큐</h2><span id="queueCount">0개</span></div>
+        <div id="queueList" class="queue"></div>
+      </section>
+    </aside>
+
+    <section class="stage-wrap">
+      <div class="card stage-card">
+        <div class="card-head">
+          <h2>3층 금융 오피스 — 1F AI개발·컴플라이언스 · 2F PB·IB · 3F 홀세일·운용</h2>
+          <span class="legend">
+            <i style="--c:#8b95a7"></i>대기 <i style="--c:#2f6fed"></i>이동/인계 <i style="--c:#15965f"></i>분석·작업 <i style="--c:#d9822b"></i>컴플라이언스 검수 <i style="--c:#c2402f"></i>금소법 재작업 <i style="--c:#7b61ff"></i>완료
+          </span>
+        </div>
+        <div id="stage" class="stage">
+          <img id="stageBg" src="../characters/backgrounds/office_3floor_v1.png" alt="KIS 3층 AI 금융 오피스" draggable="false" />
+          <div id="chars"></div>
+          <div id="zoneDebug" class="zone-debug" hidden></div>
+        </div>
+        <div class="floor-tabs">
+          <span>3F 좌: 홀세일 본부(기관) · 우: 운용 본부(FICC/Equity)</span>
+          <span>2F 좌: PB 본부(WM자산관리) · 우: IB 본부(기업금융)</span>
+          <span>1F AI개발자 본부(퀀트/공시파싱) · 컴플라이언스 검수 게이트</span>
+        </div>
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>실시간 연쇄 이벤트 스트림</h2><span id="eventCount">0 logs</span></div>
+        <div id="eventLog" class="events"></div>
+      </section>
+    </section>
+
+    <aside class="panel right">
+      <section class="card grow">
+        <div class="card-head"><h2>5대 본부 AI 직원 (15명)</h2><span>Live Status</span></div>
+        <div id="agentList" class="agents"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>선택한 직원 상세</h2><span id="selectedState">-</span></div>
+        <div id="agentDetail" class="detail"></div>
+      </section>
+    </aside>
+
+    <aside id="chatPanel" class="chat-panel" aria-labelledby="chatPanelTitle" hidden>
+      <header class="chat-panel__header">
+        <p class="chat-panel__kicker"><span aria-hidden="true"></span>KIS MARKET EVENT LIVE</p>
+        <h2 id="chatPanelTitle">5대 본부 연쇄 브리핑 채널</h2>
+        <p>AI개발자 · IB · 운용 · 홀세일 · PB</p>
+        <div class="chat-panel__dept-line" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </header>
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+    </aside>
+  </main>
+
+  <script src="core/events.js"></script>
+  <script src="src/app.js"></script>
+  <!-- 운영판 연결: Hermes 칸반 상태 사본 + 연결 스크립트. 파일이 없으면 조용히 건너뛴다 -->
+  <script src="../kanban_status.js"></script>
+  <script src="src/kanban_live.js"></script>
+</body>
+</html>

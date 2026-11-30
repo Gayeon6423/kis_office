@@ -1,0 +1,11 @@
+{
+  "name": "kis-ai-office",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "KIS AI 가상오피스 — 금융 5대 본부(AI개발자·PB·IB·홀세일·운용) 시장 이벤트 연쇄 시스템 (Hermes x GitHub Copilot)",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node office/tests/chain_and_kanban.test.js"
+  }
+}
