@@ -29,11 +29,10 @@
 ## 3. 실행 방법
 
 ### 방법 A. 서버 없이 바로 열기 (정적 실행)
-`kis_office/office/index.html` 파일을 브라우저로 바로 열면 2D 오피스와 5대 본부 연쇄 시뮬레이션이 즉시 작동합니다.
+`office/index.html` 파일을 브라우저로 바로 열면 2D 오피스와 5대 본부 연쇄 시뮬레이션이 즉시 작동합니다.
 
 ### 방법 B. 로컬 허브 서버로 열기 (Copilot 심층 브리프 + 리포트 자동 저장)
 ```bash
-cd kis_office
 npm start
 # 브라우저에서 http://localhost:8795 접속
 ```
