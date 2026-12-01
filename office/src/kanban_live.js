@@ -5,24 +5,24 @@
   const REFRESH_MS = 5000;
   const SNAPSHOT_URL = "../kanban_status.js";
 
-  // Hermes 프로필명 -> KIS 5대 본부 매핑 (기존 default/kis-dev 등도 호환)
+  // Hermes 프로필명 -> KIS 5대 본부 매핑 (engineer, pb, ib, wholesale, trading)
   const DEPT_BY_ASSIGNEE = {
-    aidev: "aidev",
-    "kis-dev": "aidev",
-    default: "aidev",
+    engineer: "engineer",
+    aidev: "engineer",
+    "kis-dev": "engineer",
+    default: "engineer",
     pb: "pb",
     wm: "pb",
     ib: "ib",
     wholesale: "wholesale",
     trading: "trading",
     "stock-manager": "trading",
-    // 하위 호환
     blog: "pb",
     cardnews: "wholesale",
     shortform: "trading"
   };
 
-  const DEPTS = ["aidev", "pb", "ib", "wholesale", "trading"];
+  const DEPTS = ["engineer", "pb", "ib", "wholesale", "trading"];
   const PENDING_STATUSES = new Set([
     "queued", "todo", "triage", "ready", "scheduled", "review", "blocked", "failed"
   ]);
@@ -58,10 +58,7 @@
 
   const departmentLead = (members, dept) =>
     members.find((person) => person.isLead) ||
-    members.find((person) => String(person.role || "").includes("본부장")) ||
-    (dept === "aidev"
-      ? members.find((person) => String(person.role || "").includes("AI개발자"))
-      : null) ||
+    members.find((person) => String(person.role || "").includes("리드") || String(person.role || "").includes("수석")) ||
     members[0];
 
   function explicitCandidates(task, members) {
@@ -172,7 +169,7 @@
         .map((task) => ({
           id: task.id,
           title: task.title || "",
-          dept: DEPT_BY_ASSIGNEE[task.assignee] || "aidev",
+          dept: DEPT_BY_ASSIGNEE[task.assignee] || "engineer",
           status: boardStatus(task.status),
           result: task.result || ""
         }))

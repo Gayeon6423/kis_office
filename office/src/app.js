@@ -1,99 +1,85 @@
-// KIS AI 가상오피스 — 금융 5대 본부(AI개발자·PB·IB·홀세일·운용) 2D 오피스 & 시장 이벤트 연쇄 엔진
-// 좌표 튜닝: ?debug=1 로 열면 존 마커 표시. ZONES 값은 스테이지 대비 퍼센트.
+// KIS AI 가상오피스 — 2층 증권사 오피스 (Engineer·IB·Trading·Wholesale·PB 8인 체제)
+// 1F: PB 직군 4명 (이수, 김유진, 남서현, 최만기)
+// 2F: Engineer(정가연), IB(김상우), Trading(김의재), Wholesale(이정무)
+// 각 좌석에는 책상·의자·듀얼 모니터 PC가 배치되며 작업 시 착석 + PC 화면 ON, 대기/이동 시 기립 + PC 화면 OFF.
 
 const DEPT_COLOR = {
-  aidev:     "#1F3A5F", // 1F AI개발자 본부 (네이비)
-  pb:        "#2E6B4F", // 2F 좌 PB 본부 (딥그린)
-  ib:        "#0E7490", // 2F 우 IB 본부 (시안블루)
-  wholesale: "#D95D4E", // 3F 좌 홀세일 본부 (코랄레드)
-  trading:   "#6C4FB0"  // 3F 우 운용 본부 (퍼플)
+  engineer:  "#2563EB", // 2F Engineer (블루)
+  ib:        "#0891B2", // 2F IB (시안)
+  trading:   "#7C3AED", // 2F Trading (퍼플)
+  wholesale: "#E11D48", // 2F Wholesale (로즈)
+  pb:        "#059669"  // 1F PB (에메랄드 그린)
 };
 
 const DEPT_LABEL = {
-  aidev:     "AI개발자 본부",
-  pb:        "PB 본부",
-  ib:        "IB 본부",
-  wholesale: "홀세일 본부",
-  trading:   "운용 본부"
+  engineer:  "Engineer",
+  ib:        "IB",
+  trading:   "Trading",
+  wholesale: "Wholesale",
+  pb:        "PB"
 };
 
 const STATE_LABEL = {
-  idle: "대기",
-  walking: "이동/인계",
-  working: "분석·작업",
-  review: "컴플라이언스",
-  rework: "금소법재작업",
-  done: "완료",
+  idle:    "대기 (PC OFF)",
+  walking: "이동·인계",
+  working: "작업 중 (PC ON)",
+  review:  "검수 중 (PC ON)",
+  rework:  "재작업 (PC ON)",
+  done:    "완료 (PC ON)",
   resting: "휴식"
 };
+
 const STATE_COLOR = {
-  idle: "#8b95a7",
-  walking: "#2f6fed",
-  working: "#15965f",
-  review: "#d9822b",
-  rework: "#c2402f",
-  done: "#7b61ff",
-  resting: "#697386"
+  idle:    "#64748b",
+  walking: "#2563eb",
+  working: "#10b981",
+  review:  "#f59e0b",
+  rework:  "#ef4444",
+  done:    "#8b5cf6",
+  resting: "#64748b"
 };
 
-// 층 기준선(캐릭터 발 위치 y%)과 계단 x% — office_3floor_v1.png 기준 캘리브레이션
-const FLOOR_Y = { 1: 91, 2: 62, 3: 32.5 };
-const STAIR_X = 78;
+// 2층 건물 바닥 기준선 (1층: 89%, 2층: 43.5%) 및 우측 계단 x% (84%)
+const FLOOR_Y = { 1: 89, 2: 43.5 };
+const STAIR_X = 84;
 
 const ZONES = {
-  // 1F: AI개발자 본부 (퀀트·데이터 파이프라인) + 컴플라이언스 검수 게이트
-  aidev_lead:      { x: 38, floor: 1, label: "AI개발자 리드석" },
-  aidev_data:      { x: 26, floor: 1, label: "퀀트·공시 데이터석" },
-  qa_desk:         { x: 56, floor: 1, label: "컴플라이언스 게이트" },
-  lounge:          { x: 14, floor: 1, label: "1F 리서치 라운지" },
+  // 2F: Engineer(정가연), IB(김상우), Trading(김의재), Wholesale(이정무)
+  eng_desk:       { x: 16, floor: 2, label: "2F Engineer석 (정가연)", dept: "engineer",  screenTag: "QUANT/API" },
+  ib_desk:        { x: 34, floor: 2, label: "2F IB석 (김상우)",       dept: "ib",        screenTag: "DCF/WACC" },
+  trading_desk:   { x: 52, floor: 2, label: "2F Trading석 (김의재)",  dept: "trading",   screenTag: "FICC/VaR" },
+  wholesale_desk: { x: 70, floor: 2, label: "2F Wholesale석 (이정무)",dept: "wholesale", screenTag: "INST FLOW" },
 
-  // 2F 좌측: PB 본부 (개인·HNWI 자산관리)
-  pb_lead:         { x: 18, floor: 2, label: "PB 본부장석" },
-  pb_port:         { x: 29, floor: 2, label: "WM 포트폴리오석" },
-  pb_tax:          { x: 40, floor: 2, label: "세무·금소법 에디터석" },
-
-  // 2F 우측: IB 본부 (기업금융·ECM/DCM·밸류에이션)
-  ib_lead:         { x: 52, floor: 2, label: "IB 본부장석" },
-  ib_ecm:          { x: 61, floor: 2, label: "ECM/DCM 커버리지석" },
-  ib_model:        { x: 70, floor: 2, label: "밸류에이션 모델링석" },
-
-  // 3F 좌측: 홀세일 본부 (연기금·기관영업·수급)
-  wholesale_lead:  { x: 16, floor: 3, label: "홀세일 본부장석" },
-  wholesale_flow:  { x: 30, floor: 3, label: "기관 수급·패시브석" },
-
-  // 3F 우측: 운용 본부 (FICC·에쿼티·파생리스크)
-  trading_lead:    { x: 47, floor: 3, label: "운용 본부장석" },
-  trading_ficc:    { x: 56, floor: 3, label: "FICC 채권운용석" },
-  trading_equity:  { x: 64, floor: 3, label: "에쿼티 퀀트운용석" },
-  trading_risk:    { x: 72, floor: 3, label: "파생·VaR 리스크석" }
+  // 1F: PB 직군 4명 (이수, 김유진, 남서현, 최만기)
+  pb_desk_1:      { x: 16, floor: 1, label: "1F PB 수석석 (이수)",     dept: "pb",        screenTag: "HNWI WM" },
+  pb_desk_2:      { x: 34, floor: 1, label: "1F PB 포트폴리오석 (김유진)", dept: "pb",    screenTag: "MP ALLOC" },
+  pb_desk_3:      { x: 52, floor: 1, label: "1F PB 절세·인컴석 (남서현)",  dept: "pb",    screenTag: "TAX/BOND" },
+  pb_desk_4:      { x: 70, floor: 1, label: "1F PB 연금·검수석 (최만기)",  dept: "pb",    screenTag: "IRP/금소법" }
 };
 
-// 5대 금융 본부 15명 AI 직원 (본부장 5명: 한도윤[AI개발자], 박세연[PB], 이도현[IB], 정수아[홀세일], 차민혁[운용])
+const DEFAULT_PROMPTS = {
+  jeonggayeon: "# 정가연 (Engineer · 2F AI·퀀트 플랫폼 엔지니어)\n- 소속: Engineer 본부 (`engineer`)\n- 핵심 책임: 실시간 시장 이벤트(한국은행 금리 결정, DART 주요 기업 공시, KRX 시세)를 수집·정규화해 2층(IB·Trading·Wholesale)과 1층(PB 4인) 연쇄 파이프라인에 데이터 패킷과 퀀트 시그널을 공급한다.\n- 판단 기준: 공시 원문 수치 무결성 최우선, 미확인 수치는 N/A 표시, 실계좌 무단 주문 금지.",
+  kimsangwoo: "# 김상우 (IB · 2F 기업금융·ECM/DCM 리드)\n- 소속: IB 본부 (`ib`)\n- 핵심 책임: 주요 기업 공시(수주·실적·유상증자·자사주 소각) 및 금리 변동에 따른 기업가치(DCF/WACC), 영업이익률(OPM), 회사채 발행 스프레드(DCM) 영향을 정량 분석해 Trading·Wholesale에 인계한다.\n- 판단 기준: DART 원문 수치와 매출 대비 비중(%) 명시, 상승 요인과 하방 리스크(Downside) 균형 제시.",
+  kimuijae: "# 김의재 (Trading · 2F 채권·에쿼티 운용 리드)\n- 소속: Trading 본부 (`trading`)\n- 핵심 책임: Engineer의 퀀트 시그널과 IB의 밸류에이션 메모를 결합해 채권 듀레이션, 주식 섹터 비중(MP), 파생 헤지 비율 및 99% VaR·손절(Stop-loss) 가드레일을 산출한다.\n- 판단 기준: 모든 포지션에 진입 조건과 손절/헤지 한도를 쌍으로 제시하며, 대표 승인 전 실계좌 매매 금지.",
+  leejungmoo: "# 이정무 (Wholesale · 2F 기관영업·수급 리드)\n- 소속: Wholesale 본부 (`wholesale`)\n- 핵심 책임: IB 분석과 Trading의 하우스 뷰를 바탕으로 연기금·보험사·자산운용사·외국인 수급 이동 시나리오를 추산하고 기관투자가용 세일즈 노트(Key Talking Points 3선)를 작성해 1층 PB 본부로 인계한다.\n- 판단 기준: 첫 3줄 내 수급 카탈리스트 명시, 비공개 기관 주문 내역 유출 및 선행매매 금지.",
+  leesoo: "# 이수 (PB · 1F 프라이빗 뱅킹 수석/총괄)\n- 소속: 1F PB 본부 (`pb`)\n- 핵심 책임: 2층(Engineer·IB·Trading·Wholesale) 분석을 인계받아 1층 PB팀(김유진·남서현·최만기)과 함께 고액자산가(HNWI) 및 일반 고객용 종합 WM 자산배분 전략을 총괄한다.\n- 판단 기준: 고객 투자성향 적합성 최우선, 원금보장/무조건 수익 등 금소법 금지 표현 엄금.",
+  kimyujin: "# 김유진 (PB · 1F WM 포트폴리오 플래너)\n- 소속: 1F PB 본부 (`pb`)\n- 핵심 책임: 고객 투자성향별(안정형·중립형·공격형) 국내외 채권, 대형주, 배당/테마 ETF, 단기 RP 리밸런싱 권장 비중표와 분할매수 가이드를 작성한다.\n- 판단 기준: 단일 종목 편중 권유 금지, 시나리오별(Base/Bear) 기대수익과 변동성 위험 병기.",
+  namseohyun: "# 남서현 (PB · 1F 절세·인컴 컨설턴트)\n- 소속: 1F PB 본부 (`pb`)\n- 핵심 책임: 금리 변동 및 배당·자사주 공시에 따른 채권 자본차익 비과세, 금융소득종합과세 체크포인트와 고객 상담 FAQ 3문 3답 스크립트를 작성한다.\n- 판단 기준: 세후 실질수익률 기준 설명, 개별 세무 확정은 세무 전문가 확인 필요로 안내.",
+  choimangi: "# 최만기 (PB · 1F 연금·금소법 컴플라이언스 담당)\n- 소속: 1F PB 본부 (`pb`)\n- 핵심 책임: 퇴직연금(IRP/DC) 리밸런싱 가이드를 작성하고, 전 본부 및 PB 고객 제안서에 금소법 위반 단정 표현('무조건', '100% 확실', '원금 보장')이 없는지 최종 검수(반려/재검수)한다.\n- 판단 기준: 원금손실 가능성(0~100%) 및 투자자 자기책임 고지 문구 100% 포함 확인."
+};
+
 const STAFF = [
-  // 1F AI개발자 본부 (aidev)
-  { id: "handoyun",     no: "01", name: "한도윤", role: "AI개발자 리드",          dept: "aidev",     home: "aidev_lead",     isLead: true },
-  { id: "songharin",    no: "02", name: "송하린", role: "퀀트 데이터 엔지니어",   dept: "aidev",     home: "aidev_data" },
-  { id: "gangpanjeong", no: "03", name: "강판정", role: "컴플라이언스 가드",      dept: "aidev",     home: "qa_desk" },
+  // 2F: Engineer, IB, Trading, Wholesale (4명)
+  { id: "jeonggayeon", no: "01", name: "정가연", role: "AI·퀀트 플랫폼 엔지니어", dept: "engineer",  floor: 2, home: "eng_desk",       isLead: true },
+  { id: "kimsangwoo",  no: "02", name: "김상우", role: "IB 기업금융·ECM/DCM 리드", dept: "ib",        floor: 2, home: "ib_desk",        isLead: true },
+  { id: "kimuijae",    no: "03", name: "김의재", role: "Trading 채권·에쿼티 리드", dept: "trading",   floor: 2, home: "trading_desk",   isLead: true },
+  { id: "leejungmoo",  no: "04", name: "이정무", role: "Wholesale 기관영업 리드",  dept: "wholesale", floor: 2, home: "wholesale_desk", isLead: true },
 
-  // 2F 좌측 PB 본부 (pb)
-  { id: "parkseyeon",   no: "04", name: "박세연", role: "PB 본부장",              dept: "pb",        home: "pb_lead",        isLead: true },
-  { id: "kimminjae",    no: "06", name: "김민재", role: "WM 포트폴리오 플래너",   dept: "pb",        home: "pb_port" },
-  { id: "choiyujin",    no: "07", name: "최유진", role: "세무·금소법 에디터",     dept: "pb",        home: "pb_tax" },
-
-  // 2F 우측 IB 본부 (ib)
-  { id: "leedohyun",    no: "05", name: "이도현", role: "IB 본부장",              dept: "ib",        home: "ib_lead",        isLead: true },
-  { id: "otaeyang",     no: "09", name: "오태양", role: "ECM/DCM 애널리스트",     dept: "ib",        home: "ib_ecm" },
-  { id: "imchaewon",    no: "10", name: "임채원", role: "밸류에이션 모델러",      dept: "ib",        home: "ib_model" },
-
-  // 3F 좌측 홀세일 본부 (wholesale)
-  { id: "jeongsua",     no: "08", name: "정수아", role: "홀세일 본부장",          dept: "wholesale", home: "wholesale_lead", isLead: true },
-  { id: "seojiwoo",     no: "11", name: "서지우", role: "기관 수급 전략가",       dept: "wholesale", home: "wholesale_flow" },
-
-  // 3F 우측 운용 본부 (trading)
-  { id: "chaminhyuk",   no: "12", name: "차민혁", role: "운용 본부장",            dept: "trading",   home: "trading_lead",   isLead: true },
-  { id: "hansoyul",     no: "13", name: "한소율", role: "FICC 채권 운용역",       dept: "trading",   home: "trading_ficc" },
-  { id: "noeungyeol",   no: "14", name: "노은결", role: "에쿼티 퀀트 운용역",     dept: "trading",   home: "trading_equity" },
-  { id: "baeksian",     no: "15", name: "백시안", role: "파생·리스크 매니저",     dept: "trading",   home: "trading_risk" }
+  // 1F: PB 직군 (4명)
+  { id: "leesoo",      no: "05", name: "이수",   role: "PB 수석 · HNWI 총괄",      dept: "pb",        floor: 1, home: "pb_desk_1",      isLead: true },
+  { id: "kimyujin",    no: "06", name: "김유진", role: "PB · WM 포트폴리오",       dept: "pb",        floor: 1, home: "pb_desk_2",      isLead: false },
+  { id: "namseohyun",  no: "07", name: "남서현", role: "PB · 절세·인컴 자문",      dept: "pb",        floor: 1, home: "pb_desk_3",      isLead: false },
+  { id: "choimangi",   no: "08", name: "최만기", role: "PB · 연금·금소법 검수",    dept: "pb",        floor: 1, home: "pb_desk_4",      isLead: false }
 ];
 
 const SEARCH_PARAMS = new URLSearchParams(location.search);
@@ -101,23 +87,33 @@ const CAPTURE = SEARCH_PARAMS.has("capture");
 const CHAT = CAPTURE && SEARCH_PARAMS.has("chat");
 const LIVE = SEARCH_PARAMS.has("live");
 
-const MAX_ACTIVE = 1; // 시장 이벤트 1건당 5대 본부 연쇄 파이프라인을 명확하게 순차 추적
-const ROAM_TARGET = CHAT ? 0 : 3;
-const SPEED_MULTIPLIER = CHAT ? 3.0 : 1.75;
-const WALK_SPEED = 9.5 * SPEED_MULTIPLIER;
+const MAX_ACTIVE = 1;
+const SPEED_MULTIPLIER = CHAT ? 2.8 : 1.65;
+const WALK_SPEED = 10 * SPEED_MULTIPLIER;
 
 const els = {
   stage: document.getElementById("stage"),
+  workstations: document.getElementById("workstations"),
   chars: document.getElementById("chars"),
   zoneDebug: document.getElementById("zoneDebug"),
   form: document.getElementById("commandForm"),
   input: document.getElementById("commandInput"),
   copilotBtn: document.getElementById("copilotGenBtn"),
+  staffCheckList: document.getElementById("staffCheckList"),
+  selectedAssigneeCount: document.getElementById("selectedAssigneeCount"),
+  selectAllStaffBtn: document.getElementById("selectAllStaffBtn"),
+  selectFloor2Btn: document.getElementById("selectFloor2Btn"),
+  selectFloor1PbBtn: document.getElementById("selectFloor1PbBtn"),
   queue: document.getElementById("queueList"),
   queueCount: document.getElementById("queueCount"),
   agentList: document.getElementById("agentList"),
   agentDetail: document.getElementById("agentDetail"),
   selectedState: document.getElementById("selectedState"),
+  staffRoleInput: document.getElementById("staffRoleInput"),
+  promptTextarea: document.getElementById("promptTextarea"),
+  savePromptBtn: document.getElementById("savePromptBtn"),
+  resetPromptBtn: document.getElementById("resetPromptBtn"),
+  promptSaveStatus: document.getElementById("promptSaveStatus"),
   eventLog: document.getElementById("eventLog"),
   eventCount: document.getElementById("eventCount"),
   pause: document.getElementById("pauseBtn"),
@@ -130,58 +126,75 @@ const els = {
   chatMessages: document.getElementById("chatMessages")
 };
 
+// 로컬 스토리지 프롬프트 오버라이드 로드
+function loadStoredPromptOverrides() {
+  try {
+    return JSON.parse(localStorage.getItem("kis_staff_prompts_v2") || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveStoredPromptOverride(staffId, data) {
+  try {
+    const all = loadStoredPromptOverrides();
+    all[staffId] = data;
+    localStorage.setItem("kis_staff_prompts_v2", JSON.stringify(all));
+  } catch (_) {}
+}
+
+const storedOverrides = loadStoredPromptOverrides();
+
 const staff = STAFF.map((s, i) => {
   const home = ZONES[s.home];
+  const ov = storedOverrides[s.id] || {};
   return {
     ...s,
-    lane: (i % 5 - 2) * 1.7,
+    role: ov.role || s.role,
+    systemPrompt: ov.systemPrompt || DEFAULT_PROMPTS[s.id] || "",
+    lane: ((i % 4) - 1.5) * 1.4,
     x: home.x,
     y: FLOOR_Y[home.floor],
     waypoints: [],
     facing: 1,
     state: "idle",
     stateUntil: 0,
-    message: "대기 중",
+    message: "대기 중 (컴퓨터 꺼짐)",
     lastResult: "-",
     busyTask: null,
     ambientBubbleUntil: 0,
     liveMove: null,
     liveProjected: null,
-    roaming: false,
-    dwellUntil: 0,
-    lastRoamEnd: 0,
-    roamLine: "",
+    currentZone: s.home,
     staffIndex: i,
-    idleAmplitude: 1.5 + (i % 6) * 0.2,
-    idlePeriodMs: 2400 + ((i * 277) % 1201),
-    idlePhase: (i / STAFF.length) * Math.PI * 2,
-    idleFlipCount: 0,
-    idleFlipAt: 0,
     _px: 0,
     _py: 0,
     el: null,
     bubbleEl: null,
     badgeEl: null,
-    imgEl: null
+    imgEl: null,
+    wsEl: null
   };
 });
 const byId = Object.fromEntries(staff.map((s) => [s.id, s]));
 
+// 업무 지시 시 선택된 직원 ID 집합 (기본: 8명 전체 선택)
+const selectedAssignees = new Set(staff.map((s) => s.id));
+
 let tasks = [];
 let logs = [];
 let running = true;
-let selectedId = "handoyun";
+let selectedId = "jeonggayeon";
 let lastTime = performance.now();
 
-// 현재 연쇄 파이프라인 진행 상태
-const CHAIN_ORDER = ["aidev", "ib", "trading", "wholesale", "pb", "qa"];
+const CHAIN_ORDER = ["engineer", "ib", "trading", "wholesale", "pb", "qa"];
 let currentChainState = {
-  eventTitle: "시장 이벤트를 선택하거나 입력하면 5개 본부가 연쇄 작동합니다.",
+  eventTitle: "시장 이벤트를 선택하거나 직원을 지정해 업무를 지시하면 2층·1층 오피스가 연쇄 작동합니다.",
   activeStage: null,
   completedStages: new Set(),
   reworkStage: false,
   artifacts: {
-    aidev: "이벤트 대기 중",
+    engineer: "이벤트 대기 중",
     ib: "이벤트 대기 중",
     trading: "이벤트 대기 중",
     wholesale: "이벤트 대기 중",
@@ -189,107 +202,61 @@ let currentChainState = {
   }
 };
 
-// ---------- 실시간 지시 채널 (?capture=1&chat=1) ----------
-const CHAT_MAX_MESSAGES = 30;
-const chatTimers = new Set();
-let chatTypingCursor = 0;
-
-function scrollChatToLatest() {
-  if (!CHAT || !els.chatMessages) return;
-  els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+// ASCII 파일명 이미지 경로 (어느 URL에서 열어도 깨지지 않도록 onerror 다단계 폴백 제공)
+function avatarSrc(no) {
+  return `characters/singles_cut/staff_${no}.png`;
+}
+function avatarFallbackAttr(no) {
+  return `this.onerror=function(){this.onerror=null;this.src='/characters/singles_cut/staff_${no}.png';};this.src='../characters/singles_cut/staff_${no}.png';`;
 }
 
-function trimChatMessages() {
-  if (!els.chatMessages) return;
-  const committed = [...els.chatMessages.querySelectorAll("[data-chat-message]")];
-  while (committed.length > CHAT_MAX_MESSAGES) committed.shift().remove();
-}
-
-function appendChatMessage(row) {
-  if (!els.chatMessages) return;
-  els.chatMessages.appendChild(row);
-  trimChatMessages();
-  scrollChatToLatest();
-}
-
-function createStaffChatRow(s, text, typing = false) {
-  const row = document.createElement("article");
-  row.className = `chat-message chat-message--staff${typing ? " is-typing" : ""}`;
-  row.style.setProperty("--dept", DEPT_COLOR[s.dept]);
-  if (typing) row.dataset.chatTyping = s.id;
-  else row.dataset.chatMessage = "staff";
-
-  const avatar = document.createElement("span");
-  avatar.className = "chat-message__avatar";
-  const img = document.createElement("img");
-  img.src = `../characters/singles_cut/staff_${s.no}_${s.name}_single.png`;
-  img.alt = "";
-  avatar.appendChild(img);
-
-  const content = document.createElement("div");
-  content.className = "chat-message__content";
-  const meta = document.createElement("p");
-  meta.className = "chat-message__meta";
-  const name = document.createElement("strong");
-  name.textContent = s.name;
-  const role = document.createElement("span");
-  role.textContent = ` · ${s.role} (${DEPT_LABEL[s.dept]})`;
-  meta.append(name, role);
-
-  const bubble = document.createElement("div");
-  bubble.className = "chat-message__bubble";
-  if (typing) {
-    bubble.setAttribute("aria-label", `${s.name} 입력 중`);
-    bubble.innerHTML = "<i></i><i></i><i></i>";
-  } else {
-    bubble.textContent = text;
+// ---------- 각 직원 자리의 책상·의자·컴퓨터(PC) 워크스테이션 생성 ----------
+function buildWorkstations() {
+  if (!els.workstations) return;
+  els.workstations.innerHTML = "";
+  for (const s of staff) {
+    const zone = ZONES[s.home];
+    const ws = document.createElement("div");
+    ws.className = "workstation is-off";
+    ws.dataset.staff = s.id;
+    ws.dataset.zone = s.home;
+    ws.style.left = `${zone.x}%`;
+    ws.style.top = `${FLOOR_Y[zone.floor]}%`;
+    ws.style.setProperty("--dept", DEPT_COLOR[s.dept]);
+    ws.innerHTML = `
+      <div class="ws-chair" title="${s.name} 전용 의자">
+        <div class="ws-chair__back"></div>
+        <div class="ws-chair__seat"></div>
+        <div class="ws-chair__leg"></div>
+      </div>
+      <div class="ws-desk" title="${s.name} 전용 컴퓨터 워크스테이션">
+        <div class="ws-monitors">
+          <div class="ws-monitor ws-monitor--main">
+            <div class="ws-screen">
+              <span class="ws-screen__tag">${zone.screenTag}</span>
+              <div class="ws-screen__bars"><i></i><i></i><i></i><i></i></div>
+              <div class="ws-screen__line"></div>
+            </div>
+            <span class="ws-power-led"></span>
+          </div>
+          <div class="ws-monitor ws-monitor--sub">
+            <div class="ws-screen">
+              <div class="ws-screen__code"><i></i><i></i><i></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="ws-desk__top">
+          <span class="ws-keyboard"></span>
+          <span class="ws-pc-pill">PC OFF</span>
+        </div>
+        <div class="ws-desk__front">
+          <span class="ws-desk__id">KIS-${s.no} · ${zone.screenTag}</span>
+        </div>
+      </div>
+    `;
+    els.workstations.appendChild(ws);
+    s.wsEl = ws;
   }
-  content.append(meta, bubble);
-  row.append(avatar, content);
-  return row;
-}
-
-function pushCeoChat(text) {
-  const row = document.createElement("article");
-  row.className = "chat-message chat-message--ceo";
-  row.dataset.chatMessage = "ceo";
-  const label = document.createElement("p");
-  label.className = "chat-message__meta";
-  label.textContent = "시장 이벤트 / 대표 지시";
-  const bubble = document.createElement("div");
-  bubble.className = "chat-message__bubble";
-  bubble.textContent = text;
-  row.append(label, bubble);
-  appendChatMessage(row);
-}
-
-function pushSystemChat(text) {
-  const row = document.createElement("p");
-  row.className = "chat-message chat-message--system";
-  row.dataset.chatMessage = "system";
-  row.textContent = text;
-  appendChatMessage(row);
-}
-
-function pushStaffChat(s, text) {
-  const typing = createStaffChatRow(s, "", true);
-  appendChatMessage(typing);
-  const delay = 500 + ((chatTypingCursor++ * 137 + s.staffIndex * 47) % 501);
-  const timer = setTimeout(() => {
-    chatTimers.delete(timer);
-    if (!typing.isConnected) return;
-    typing.replaceWith(createStaffChatRow(s, text));
-    trimChatMessages();
-    scrollChatToLatest();
-  }, delay);
-  chatTimers.add(timer);
-}
-
-function resetChat() {
-  for (const timer of chatTimers) clearTimeout(timer);
-  chatTimers.clear();
-  chatTypingCursor = 0;
-  if (els.chatMessages) els.chatMessages.innerHTML = "";
 }
 
 // ---------- 캐릭터 DOM ----------
@@ -303,11 +270,13 @@ function buildChars() {
     el.innerHTML = `
       <div class="bubble" hidden></div>
       <div class="badge"></div>
-      <img src="../characters/singles_cut/staff_${s.no}_${s.name}_single.png" alt="${s.name}" draggable="false" />
-      <div class="nametag" style="--dept:${DEPT_COLOR[s.dept]}"><b>${s.name}</b><small>${s.role}</small></div>`;
+      <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" draggable="false" />
+      <div class="nametag" style="--dept:${DEPT_COLOR[s.dept]}">
+        <b>${s.name}</b>
+        <small>${DEPT_LABEL[s.dept]} · ${s.role}</small>
+      </div>`;
     el.addEventListener("click", () => {
-      selectedId = s.id;
-      renderDom();
+      selectStaffForManagement(s.id);
     });
     els.chars.appendChild(el);
     s.el = el;
@@ -315,6 +284,62 @@ function buildChars() {
     s.badgeEl = el.querySelector(".badge");
     s.imgEl = el.querySelector("img");
   }
+}
+
+// ---------- 업무 지시용 직원 복수 선택 UI ----------
+function renderStaffSelector() {
+  if (!els.staffCheckList) return;
+  els.staffCheckList.innerHTML = staff
+    .map((s) => {
+      const checked = selectedAssignees.has(s.id);
+      return `
+        <button type="button" class="staff-chip ${checked ? "is-checked" : ""}" data-toggle-staff="${s.id}" style="--dept:${DEPT_COLOR[s.dept]}">
+          <span class="staff-chip__check">${checked ? "✓" : ""}</span>
+          <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="" />
+          <span class="staff-chip__info">
+            <b>${s.name}</b>
+            <small>${s.floor}F ${DEPT_LABEL[s.dept]}</small>
+          </span>
+        </button>`;
+    })
+    .join("");
+
+  els.staffCheckList.querySelectorAll("[data-toggle-staff]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.toggleStaff;
+      if (selectedAssignees.has(id)) {
+        if (selectedAssignees.size > 1) selectedAssignees.delete(id);
+      } else {
+        selectedAssignees.add(id);
+      }
+      renderStaffSelector();
+    });
+  });
+
+  if (els.selectedAssigneeCount) {
+    els.selectedAssigneeCount.textContent = `${selectedAssignees.size}명 선택됨`;
+  }
+}
+
+if (els.selectAllStaffBtn) {
+  els.selectAllStaffBtn.addEventListener("click", () => {
+    staff.forEach((s) => selectedAssignees.add(s.id));
+    renderStaffSelector();
+  });
+}
+if (els.selectFloor2Btn) {
+  els.selectFloor2Btn.addEventListener("click", () => {
+    selectedAssignees.clear();
+    staff.filter((s) => s.floor === 2).forEach((s) => selectedAssignees.add(s.id));
+    renderStaffSelector();
+  });
+}
+if (els.selectFloor1PbBtn) {
+  els.selectFloor1PbBtn.addEventListener("click", () => {
+    selectedAssignees.clear();
+    staff.filter((s) => s.floor === 1).forEach((s) => selectedAssignees.add(s.id));
+    renderStaffSelector();
+  });
 }
 
 // ---------- 이동 (계단 경유 웨이포인트) ----------
@@ -333,10 +358,11 @@ function floorOf(y) {
 
 function walkTo(s, zoneId) {
   const zone = ZONES[zoneId];
+  if (!zone) return;
   const targetY = FLOOR_Y[zone.floor];
   const fromFloor = floorOf(s.y);
   const isOwner = s.home === zoneId;
-  const targetX = isOwner ? zone.x : zone.x - 4.2;
+  const targetX = isOwner ? zone.x : zone.x - 5.2;
   const pts = [];
   if (fromFloor !== zone.floor) {
     const lane = STAIR_X + (s.lane || 0);
@@ -355,7 +381,7 @@ function stepMove(s, dt) {
   const dx = wp.x - s.x;
   const dy = wp.y - s.y;
   const dist = Math.hypot(dx, dy);
-  const step = WALK_SPEED * (s.liveMove ? 4 : 1) * (dt / 1000);
+  const step = WALK_SPEED * (s.liveMove ? 3.5 : 1) * (dt / 1000);
   if (Math.abs(dx) > 0.3) s.facing = dx >= 0 ? 1 : -1;
   if (dist <= step) {
     s.x = wp.x;
@@ -368,11 +394,20 @@ function stepMove(s, dt) {
   return true;
 }
 
+// 직원이 자기 책상에 앉아서 컴퓨터를 켜고 작업 중인지 판별
+function isWorkingAtOwnDesk(s) {
+  const activeWorkState =
+    s.state === "working" || s.state === "review" || s.state === "rework" || s.state === "done";
+  if (!activeWorkState || s.waypoints.length > 0) return false;
+  const homeZone = ZONES[s.home];
+  return Math.abs(s.x - homeZone.x) < 2.5 && floorOf(s.y) === homeZone.floor;
+}
+
 // ---------- 연쇄 파이프라인 상태 업데이트 ----------
 function stageForStep(step) {
   if (!step) return null;
-  if (step.zoneId === "qa_desk") return "qa";
-  return step.dept || "aidev";
+  if (step.staffId === "choimangi" && step.state === "review") return "qa";
+  return step.dept || "engineer";
 }
 
 function updateChainProgressOnStep(task, step) {
@@ -415,8 +450,8 @@ function renderChainBar() {
     const doneCount = currentChainState.completedStages.size;
     els.artifactBadge.textContent = currentChainState.activeStage
       ? `연쇄 진행 (${doneCount}/6)`
-      : doneCount >= 5
-      ? "전 본부 PASS"
+      : doneCount >= 1
+      ? "연쇄 완료 (PASS)"
       : "대기 중";
   }
 }
@@ -434,22 +469,18 @@ function tryStartTasks(now) {
   next.status = "active";
   currentChainState = {
     eventTitle: `${next.id} · [${next.category}] ${next.title}`,
-    activeStage: "aidev",
+    activeStage: null,
     completedStages: new Set(),
     reworkStage: false,
     artifacts: {
-      aidev: "AI개발자 파싱 및 시그널 분석 중...",
-      ib: "대기 (선행: AI개발자)",
-      trading: "대기 (선행: IB 본부)",
-      wholesale: "대기 (선행: 운용 본부)",
-      pb: "대기 (선행: 홀세일 본부)"
+      engineer: "대기",
+      ib: "대기",
+      trading: "대기",
+      wholesale: "대기",
+      pb: "대기"
     }
   };
-  log("시장 이벤트 발동", `${next.id} · ${next.instruction}`, "info");
-  if (CHAT) {
-    pushCeoChat(next.instruction);
-    pushSystemChat(`5대 본부 연쇄 시작 ${next.id}`);
-  }
+  log("시장 이벤트·업무 발동", `${next.id} · ${next.instruction} (${next.selectedStaffIds.length}명 투입)`, "info");
   advance(next, now);
 }
 
@@ -458,39 +489,39 @@ function advance(task, now) {
   const step = task.steps[task.stepIndex];
   if (!step) {
     task.status = "done";
-    CHAIN_ORDER.forEach((k) => currentChainState.completedStages.add(k));
     currentChainState.activeStage = null;
     currentChainState.reworkStage = false;
-    log("5대 본부 연쇄 완료", `${task.id} · ${task.result}`, "success");
+    log("연쇄 업무 완료", `${task.id} · ${task.result}`, "success");
     tasks = tasks.filter((t) => t !== task);
     renderDom();
     return;
   }
 
   const s = byId[step.staffId];
+  if (!s) {
+    advance(task, now);
+    return;
+  }
   if (s.busyTask && s.busyTask !== task) {
     task.stepIndex -= 1;
-    task.waitUntil = now + 800 / SPEED_MULTIPLIER;
+    task.waitUntil = now + 700 / SPEED_MULTIPLIER;
     return;
   }
 
   s.busyTask = task;
-  s.roaming = false;
-  s.dwellUntil = 0;
   task.currentStaff = s.id;
   s.message = step.message;
 
   const stg = stageForStep(step);
-  if (stg && stg !== "qa" && currentChainState.artifacts[stg]?.startsWith("대기")) {
-    currentChainState.artifacts[stg] = `${DEPT_LABEL[stg]} 분석 중...`;
+  if (stg && stg !== "qa" && currentChainState.artifacts[stg] === "대기") {
+    currentChainState.artifacts[stg] = `${DEPT_LABEL[stg]} (${s.name}) PC 작업 중...`;
   }
   updateChainProgressOnStep(task, step);
 
   walkTo(s, step.zoneId);
-  selectedId = s.id;
   log(
-    `[${DEPT_LABEL[s.dept]}] ${s.name}`,
-    `${ZONES[step.zoneId].label} 이동 · ${step.message}`,
+    `[${s.floor}F ${DEPT_LABEL[s.dept]}] ${s.name}`,
+    `${ZONES[step.zoneId].label} · ${step.message}`,
     "info"
   );
   renderDom();
@@ -500,7 +531,7 @@ function onArrive(s, now) {
   const task = s.busyTask;
   if (!task) {
     s.state = "idle";
-    s.message = "대기 중";
+    s.message = "대기 중 (컴퓨터 꺼짐)";
     return;
   }
   const step = task.steps[task.stepIndex];
@@ -512,9 +543,9 @@ function onArrive(s, now) {
       : task.rw
       ? "rework"
       : "working";
+  s.facing = 1;
   s.stateUntil = now + step.durationMs / SPEED_MULTIPLIER;
   showBubble(s, step.line || step.message);
-  if (CHAT) pushStaffChat(s, step.line || step.message);
   renderDom();
 }
 
@@ -530,20 +561,20 @@ function onStepDone(s, now) {
       task.completedDepts.push(step.artifactKey);
     }
     log(
-      `${DEPT_LABEL[step.artifactKey]} 산출물 완료`,
+      `${DEPT_LABEL[step.artifactKey]} (${s.name}) 산출물 완료`,
       step.artifactText,
       "success"
     );
   }
 
-  // 컴플라이언스 검수 반려 루프 (금소법·내부통제 위반 표현 발견 시 PB 재작업 → 재검수)
+  // 금소법 검수 반려 -> 재작업 루프
   if (step.rework && !task.reworked) {
     task.reworked = true;
     task.rw = true;
     currentChainState.reworkStage = true;
     log(
-      "컴플라이언스 반려",
-      `${s.name}: 금소법 단정 표현 발견 → ${byId[step.rework.staffId].name}(PB 본부) 재작업 지시`,
+      "금소법 검수 반려",
+      `${s.name}: 단정적 표현 발견 → ${byId[step.rework.staffId].name} 재작업 요청`,
       "warn"
     );
     task.steps.splice(
@@ -560,16 +591,16 @@ function onStepDone(s, now) {
       },
       {
         staffId: s.id,
-        dept: "aidev",
-        zoneId: "qa_desk",
+        dept: "pb",
+        zoneId: s.home,
         state: "review",
         message: "금소법·리스크 고지 재검수 통과",
-        durationMs: 2200,
+        durationMs: 2000,
         line: step.rework.recheckLine
       }
     );
   } else {
-    if (step.zoneId === "qa_desk") {
+    if (s.id === "choimangi" && step.state === "review") {
       currentChainState.completedStages.add("qa");
     }
     task.rw = false;
@@ -579,7 +610,7 @@ function onStepDone(s, now) {
   s.busyTask = null;
   s.lastResult = step.artifactText || step.message;
   s.state = "idle";
-  s.message = "대기 중";
+  s.message = "대기 중 (컴퓨터 꺼짐)";
   goHome(s);
   advance(task, now);
 }
@@ -591,11 +622,10 @@ let liveHandoffRunning = false;
 function applyLiveStateNow(s, opts = {}) {
   const state = STATE_LABEL[opts.state] ? opts.state : "idle";
   s.busyTask = null;
-  s.roaming = false;
   s.waypoints = [];
   s.stateUntil = 0;
   s.state = state;
-  s.message = opts.message || (state === "idle" ? "대기 중" : STATE_LABEL[state]);
+  s.message = opts.message || (state === "idle" ? "대기 중 (컴퓨터 꺼짐)" : STATE_LABEL[state]);
   if (opts.result) s.lastResult = opts.result;
   if (opts.bubble && opts.message) {
     showBubble(s, opts.message);
@@ -619,11 +649,10 @@ function restoreLiveState(s, fallback) {
 
 function startLiveMove(
   s,
-  { zoneId, state = "working", message, bubble = true, durationMs = 1200 },
+  { zoneId, state = "working", message, bubble = true, durationMs = 1100 },
   onDone
 ) {
   s.liveMove = { state, message, bubble, durationMs, onDone, until: 0 };
-  s.roaming = false;
   s.busyTask = null;
   s.waypoints = [];
   hideBubble(s);
@@ -660,8 +689,8 @@ function finishLiveHandoff() {
 function runNextLiveHandoff() {
   if (liveHandoffRunning || !liveHandoffQueue.length) return;
   const payload = liveHandoffQueue.shift();
-  const manager = byId.handoyun;
-  const lead = byId[payload.leadId];
+  const manager = byId.jeonggayeon;
+  const lead = byId[payload.leadId] || byId[payload.workerId];
   const worker = byId[payload.workerId];
   if (!manager || !lead || !worker) {
     runNextLiveHandoff();
@@ -670,67 +699,42 @@ function runNextLiveHandoff() {
 
   liveHandoffRunning = true;
   const managerBefore = captureLiveState(manager);
-  const leadBefore = captureLiveState(lead);
   const workerBefore = captureLiveState(worker);
-  const managerInstruction = `${lead.name} 본부장님, ${payload.title} 분석을 인계합니다.`;
+  const managerInstruction = `${worker.name}님, ${payload.title} 업무를 인계합니다.`;
+
+  if (worker.id === manager.id) {
+    restoreLiveState(manager, {
+      ...managerBefore,
+      state: payload.workerState || "working",
+      message: payload.title
+    });
+    finishLiveHandoff();
+    return;
+  }
 
   startLiveMove(
     manager,
-    { zoneId: lead.home, state: "working", message: managerInstruction, durationMs: 1300 },
+    { zoneId: worker.home, state: "working", message: managerInstruction, durationMs: 1100 },
     () => {
       startLiveMove(
         manager,
         {
           zoneId: manager.home,
           state: "idle",
-          message: "AI개발자 리드석으로 복귀",
+          message: "2F Engineer석 복귀",
           bubble: false,
-          durationMs: 250
+          durationMs: 200
         },
         () => {
           restoreLiveState(manager, managerBefore);
-          if (worker.id === lead.id) {
-            restoreLiveState(lead, {
-              ...leadBefore,
-              state: payload.workerState || "working",
-              message: payload.title
-            });
-            finishLiveHandoff();
-            return;
-          }
-
-          startLiveMove(
-            lead,
-            {
-              zoneId: worker.home,
-              state: "working",
-              message: `${worker.name}님, ${payload.title} 진행해 주세요.`,
-              durationMs: 1300
-            },
-            () => {
-              startLiveMove(
-                lead,
-                {
-                  zoneId: lead.home,
-                  state: "idle",
-                  message: "본부장석으로 복귀",
-                  bubble: false,
-                  durationMs: 250
-                },
-                () => {
-                  restoreLiveState(lead, leadBefore);
-                  restoreLiveState(worker, {
-                    ...workerBefore,
-                    state: payload.workerState || "working",
-                    message: payload.title
-                  });
-                  showBubble(worker, payload.title);
-                  worker.ambientBubbleUntil = performance.now() + 2200;
-                  finishLiveHandoff();
-                }
-              );
-            }
-          );
+          restoreLiveState(worker, {
+            ...workerBefore,
+            state: payload.workerState || "working",
+            message: payload.title
+          });
+          showBubble(worker, payload.title);
+          worker.ambientBubbleUntil = performance.now() + 2200;
+          finishLiveHandoff();
         }
       );
     }
@@ -738,8 +742,8 @@ function runNextLiveHandoff() {
 }
 
 function livePlayHandoff(payload = {}) {
-  if (!payload.taskId || !payload.leadId || !payload.workerId) return false;
-  liveHandoffQueue.push({ ...payload });
+  if (!payload.taskId || !payload.workerId) return false;
+  liveHandoffQueue.push({ ...payload, leadId: payload.leadId || payload.workerId });
   runNextLiveHandoff();
   return true;
 }
@@ -747,7 +751,11 @@ function livePlayHandoff(payload = {}) {
 function goHome(s) {
   const home = ZONES[s.home];
   if (Math.abs(s.x - home.x) > 1 || floorOf(s.y) !== home.floor) walkTo(s, s.home);
-  else s.state = "idle";
+  else {
+    s.x = home.x;
+    s.y = FLOOR_Y[home.floor];
+    s.state = "idle";
+  }
 }
 
 // ---------- 말풍선 ----------
@@ -762,7 +770,7 @@ function hideBubble(s) {
   s.el.classList.remove("speaking");
 }
 
-// ---------- 메인 루프 ----------
+// ---------- 메인 루프 & 렌더링 ----------
 function update(dt, now) {
   if (!running) return;
   tryStartTasks(now);
@@ -781,10 +789,9 @@ function update(dt, now) {
       const moving = stepMove(s, dt);
       if (!moving && s.liveMove) onLiveMoveArrive(s, now);
       else if (!moving && s.busyTask) onArrive(s, now);
-      else if (!moving && s.roaming) onRoamArrive(s, now);
       else if (!moving) {
         s.state = "idle";
-        s.message = "대기 중";
+        s.message = "대기 중 (컴퓨터 꺼짐)";
       }
       continue;
     }
@@ -793,59 +800,66 @@ function update(dt, now) {
     } else if (s.busyTask && s.stateUntil && now >= s.stateUntil && s.state !== "walking") {
       s.stateUntil = 0;
       onStepDone(s, now);
-    } else if (s.roaming && s.dwellUntil && now >= s.dwellUntil) {
-      s.dwellUntil = 0;
-      s.roaming = false;
-      s.lastRoamEnd = now;
-      hideBubble(s);
-      s.state = "idle";
-      s.message = "대기 중";
-      goHome(s);
     }
   }
-  if (CAPTURE && !LIVE && running) maybeRoam(now);
   draw(now);
 }
 
 function draw(now) {
   const w = els.stage.clientWidth;
   const h = els.stage.clientHeight;
-  const chH = h * 0.15;
+  const chH = h * 0.19; // 2층 구조에 맞춰 캐릭터가 훨씬 선명하고 큼직하게 보이도록 확대
   els.stage.style.setProperty("--chH", `${chH}px`);
+
   for (const s of staff) {
-    const px = (s.x / 100) * w;
+    const seatedWorking = isWorkingAtOwnDesk(s);
+    // 대기 중일 때는 책상 왼쪽에 기립(x - 4.2%), 착석 작업 중일 때는 의자 위치(x + 1.6%)에 앉음
+    const visualX =
+      s.state === "idle" && !s.waypoints.length
+        ? s.x - 4.2
+        : seatedWorking
+        ? s.x + 1.6
+        : s.x;
+    const px = (visualX / 100) * w;
     const py = (s.y / 100) * h;
     s._px = px;
     s._py = py;
-    const idleBob =
-      CAPTURE && s.state === "idle" && !s.waypoints.length
-        ? Math.sin((now / s.idlePeriodMs) * Math.PI * 2 + s.idlePhase) * s.idleAmplitude
-        : 0;
-    const bob = s.state === "walking" ? Math.abs(Math.sin(now / 130)) * 6 : idleBob;
+
+    const bob = s.state === "walking" ? Math.abs(Math.sin(now / 125)) * 6 : 0;
+
     s.el.style.transform = `translate(${px}px, ${py - bob}px)`;
     s.el.classList.toggle("walking", s.state === "walking");
+    s.el.classList.toggle("is-seated", seatedWorking);
     s.imgEl.style.transform = s.facing === -1 ? "scaleX(-1)" : "";
-    const capIdle = CAPTURE && !LIVE && s.state === "idle";
-    s.badgeEl.textContent = capIdle ? "근무" : STATE_LABEL[s.state];
-    s.badgeEl.style.background = capIdle ? "#2f8f63" : STATE_COLOR[s.state];
+
+    s.badgeEl.textContent = seatedWorking ? "착석·작업중" : STATE_LABEL[s.state];
+    s.badgeEl.style.background = STATE_COLOR[s.state];
     s.el.classList.toggle("selected", s.id === selectedId);
+
+    // 워크스테이션(책상 컴퓨터) ON/OFF 상태 동기화
+    if (s.wsEl) {
+      s.wsEl.classList.toggle("is-on", seatedWorking);
+      s.wsEl.classList.toggle("is-off", !seatedWorking);
+      const pill = s.wsEl.querySelector(".ws-pc-pill");
+      if (pill) pill.textContent = seatedWorking ? "PC ON · 작업중" : "PC OFF";
+    }
   }
   deOverlapBubbles(chH);
 }
 
 function deOverlapBubbles(chH) {
-  const BW = 210;
-  const BH = 52;
-  const STEP = 52;
-  const MAX_LIFT = 210;
+  const BW = 230;
+  const BH = 56;
+  const STEP = 54;
+  const MAX_LIFT = 180;
   const vis = staff
     .filter((s) => s.bubbleEl && !s.bubbleEl.hidden)
     .sort((a, b) => b._py - a._py);
   const placed = [];
   for (const s of vis) {
-    const bx0 = s._px + 16;
+    const bx0 = s._px + 12;
     const bx1 = bx0 + BW;
-    const baseTop = s._py - (chH + 20) - BH;
+    const baseTop = s._py - (chH + 18) - BH;
     let lift = 0;
     const hits = (top) =>
       placed.some((p) => bx0 < p.x1 && bx1 > p.x0 && top < p.bottom && top + BH > p.top);
@@ -866,7 +880,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// ---------- 패널 렌더 ----------
+// ---------- 패널 렌더 & 직원 프롬프트 관리 ----------
 function log(title, body, type = "info") {
   logs.unshift({
     title,
@@ -878,8 +892,17 @@ function log(title, body, type = "info") {
       second: "2-digit"
     })
   });
-  logs = logs.slice(0, 18);
+  logs = logs.slice(0, 20);
   renderLogs();
+}
+
+function selectStaffForManagement(staffId) {
+  selectedId = staffId;
+  const s = byId[selectedId] || staff[0];
+  if (els.staffRoleInput) els.staffRoleInput.value = s.role;
+  if (els.promptTextarea) els.promptTextarea.value = s.systemPrompt || "";
+  if (els.promptSaveStatus) els.promptSaveStatus.textContent = `${s.name} (${DEPT_LABEL[s.dept]}) 선택됨`;
+  renderDom();
 }
 
 function renderDom() {
@@ -900,50 +923,56 @@ function renderQueue() {
           ? { queued: "대기", active: "작업 중", done: "완료" }[t.status] || t.status
           : t.status === "queued"
           ? "연쇄 대기"
-          : step
+          : step && byId[step.staffId]
           ? `${byId[step.staffId].name}(${DEPT_LABEL[byId[step.staffId].dept]}) · ${step.message}`
           : "마무리";
         return `<div class="queue-item ${t.status === "active" ? "active" : ""}">
           <strong>${t.title || t.instruction}</strong>
-          <span>${t.id} · ${stateText}</span>
+          <span>${t.id} · ${t.dept || ""} · ${stateText}</span>
         </div>`;
       })
-      .join("") || `<p class="empty">대기 중인 시장 이벤트가 없습니다. 상단 프리셋 버튼이나 입력창으로 이벤트를 발동하세요.</p>`;
+      .join("") || `<p class="empty">대기 중인 업무가 없습니다. 직원을 선택하고 시장 이벤트나 업무를 지시하세요.</p>`;
 }
 
 function renderAgents() {
   els.agentList.innerHTML = staff
-    .map(
-      (s) => `
+    .map((s) => {
+      const pcOn = isWorkingAtOwnDesk(s);
+      return `
     <button class="agent-card ${s.id === selectedId ? "active" : ""}" data-staff="${s.id}" style="--dept:${DEPT_COLOR[s.dept]}" type="button">
-      <img src="../characters/singles_cut/staff_${s.no}_${s.name}_single.png" alt="" />
+      <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
       <span>
-        <strong>${s.name} · ${s.role}</strong>
-        <span>[${DEPT_LABEL[s.dept]}] ${s.message}</span>
+        <strong>${s.name} <small class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</small></strong>
+        <span>${s.role} · ${s.message}</span>
       </span>
-      <b class="state-pill" style="background:${STATE_COLOR[s.state]}">${STATE_LABEL[s.state]}</b>
-    </button>`
-    )
+      <b class="state-pill" style="background:${STATE_COLOR[s.state]}">${pcOn ? "💻 PC ON" : STATE_LABEL[s.state]}</b>
+    </button>`;
+    })
     .join("");
   els.agentList.querySelectorAll("[data-staff]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      selectedId = btn.dataset.staff;
-      renderDom();
+      selectStaffForManagement(btn.dataset.staff);
     });
   });
 }
 
 function renderDetail() {
   const s = byId[selectedId] || staff[0];
-  els.selectedState.textContent = STATE_LABEL[s.state];
+  els.selectedState.textContent = isWorkingAtOwnDesk(s) ? "착석 · PC 켜짐" : STATE_LABEL[s.state];
+  els.selectedState.style.background = STATE_COLOR[s.state];
   const zone = s.currentZone ? ZONES[s.currentZone] : ZONES[s.home];
   els.agentDetail.innerHTML = `
-    <h3>${s.name}</h3>
-    <span>${s.role} · ${DEPT_LABEL[s.dept]} (Hermes 프로필: <code>${s.dept}</code>)</span>
+    <div class="detail-header">
+      <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
+      <div>
+        <h3>${s.name} <small>(${s.floor}F ${DEPT_LABEL[s.dept]})</small></h3>
+        <p>${s.role} · Hermes 프로필: <code>${s.dept}</code></p>
+      </div>
+    </div>
     <dl>
-      <dt>상태</dt><dd>${STATE_LABEL[s.state]}</dd>
-      <dt>진행 이벤트</dt><dd>${s.busyTask ? s.busyTask.title : "대기 중"}</dd>
-      <dt>위치</dt><dd>${zone.floor}F ${zone.label}</dd>
+      <dt>컴퓨터 상태</dt><dd><b>${isWorkingAtOwnDesk(s) ? "🟢 ON (착석 작업 중)" : "⚫ OFF (대기/자리비움)"}</b></dd>
+      <dt>현재 위치</dt><dd>${zone.label}</dd>
+      <dt>진행 업무</dt><dd>${s.busyTask ? s.busyTask.title : s.message}</dd>
       <dt>최근 산출물</dt><dd>${s.lastResult}</dd>
     </dl>`;
 }
@@ -958,102 +987,105 @@ function renderLogs() {
     .join("");
 }
 
-// ---------- 앰비언트 & 목적성 순회 ----------
-const AMBIENT = window.KIS_EVENTS.AMBIENT_LINES;
-const ambientCursor = {};
-let ambientRot = 0;
-
-function idleStaff() {
-  return staff.filter((s) => !s.busyTask && !s.waypoints.length && s.state === "idle");
+// ---------- 시스템 프롬프트 저장 & 서버 동기화 ----------
+async function loadServerStaffPrompts() {
+  try {
+    const res = await fetch("/api/staff");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.staff) {
+      for (const s of staff) {
+        const srv = data.staff[s.id];
+        if (srv) {
+          if (srv.role) s.role = srv.role;
+          if (srv.systemPrompt) s.systemPrompt = srv.systemPrompt;
+        }
+      }
+      selectStaffForManagement(selectedId);
+    }
+  } catch (_) {}
 }
 
-function hasVisibleBubble(s) {
-  return s.bubbleEl && !s.bubbleEl.hidden;
+async function saveCurrentStaffPrompt() {
+  const s = byId[selectedId];
+  if (!s) return;
+  const newRole = (els.staffRoleInput?.value || "").trim() || s.role;
+  const newPrompt = (els.promptTextarea?.value || "").trim();
+  s.role = newRole;
+  s.systemPrompt = newPrompt;
+
+  // 캐릭터 네임태그 텍스트도 즉시 갱신
+  const tagSmall = s.el?.querySelector(".nametag small");
+  if (tagSmall) tagSmall.textContent = `${DEPT_LABEL[s.dept]} · ${s.role}`;
+
+  saveStoredPromptOverride(s.id, { role: s.role, systemPrompt: s.systemPrompt });
+
+  if (els.promptSaveStatus) {
+    els.promptSaveStatus.textContent = "저장 중...";
+  }
+
+  try {
+    const res = await fetch(`/api/staff/${s.id}/prompt`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: s.id,
+        name: s.name,
+        dept: s.dept,
+        role: s.role,
+        systemPrompt: s.systemPrompt
+      })
+    });
+    if (res.ok) {
+      if (els.promptSaveStatus) {
+        els.promptSaveStatus.textContent = `✓ ${s.name} SOUL.md & 서버 저장 완료`;
+      }
+      log("시스템 프롬프트 수정", `${s.name}(${DEPT_LABEL[s.dept]}) 역할 및 시스템 프롬프트가 저장되었습니다.`, "success");
+      renderDom();
+      return;
+    }
+  } catch (_) {}
+
+  if (els.promptSaveStatus) {
+    els.promptSaveStatus.textContent = `✓ ${s.name} 브라우저 저장 완료`;
+  }
+  log("시스템 프롬프트 수정", `${s.name}(${DEPT_LABEL[s.dept]}) 프롬프트가 로컬에 반영되었습니다.`, "success");
+  renderDom();
 }
 
-function bubbleWouldOverlap(cand) {
-  return staff.some(
-    (o) =>
-      o !== cand &&
-      hasVisibleBubble(o) &&
-      Math.abs(o.y - cand.y) < 8 &&
-      Math.abs(o.x - cand.x) < 22
-  );
+if (els.savePromptBtn) {
+  els.savePromptBtn.addEventListener("click", saveCurrentStaffPrompt);
 }
-
-function ambientChatter(now) {
-  const pool = idleStaff().filter(
-    (s) => !s.ambientBubbleUntil && !hasVisibleBubble(s) && !bubbleWouldOverlap(s)
-  );
-  if (!pool.length) return;
-  const s = pool[ambientRot++ % pool.length];
-  const lines = AMBIENT[s.dept] || AMBIENT.aidev;
-  if (ambientCursor[s.id] === undefined) ambientCursor[s.id] = staff.indexOf(s);
-  const i = (ambientCursor[s.id] = ambientCursor[s.id] + 1) % lines.length;
-  showBubble(s, lines[i]);
-  s.ambientBubbleUntil = now + 2600;
-}
-
-const ROAM_ZONES = [
-  "qa_desk",
-  "lounge",
-  "aidev_lead",
-  "pb_lead",
-  "ib_lead",
-  "trading_lead",
-  "wholesale_lead"
-];
-const ROAM_LINES = [
-  "공시 원문 수치 크로스체크 부탁드려요.",
-  "듀레이션 민감도 표 잠깐 같이 보시죠.",
-  "기관 수급 동향 업데이트 공유드립니다.",
-  "금소법 고지 문구 사전 점검할게요."
-];
-let roamRot = 0;
-let lastRoamDispatch = 0;
-
-function movingCount() {
-  return staff.reduce((n, s) => n + (s.waypoints.length ? 1 : 0), 0);
-}
-
-function maybeRoam(now) {
-  if (now - lastRoamDispatch < 450) return;
-  if (movingCount() >= ROAM_TARGET) return;
-  const pool = staff.filter(
-    (s) =>
-      !s.isLead &&
-      s.id !== "gangpanjeong" &&
-      !s.busyTask &&
-      !s.roaming &&
-      !s.waypoints.length &&
-      s.state === "idle" &&
-      now - s.lastRoamEnd > 2800
-  );
-  if (!pool.length) return;
-  const s = pool[roamRot++ % pool.length];
-  const cands = ROAM_ZONES.filter((z) => z !== s.home && z !== s.currentZone);
-  if (!cands.length) return;
-  const dest = cands[Math.floor(Math.random() * cands.length)];
-  lastRoamDispatch = now;
-  s.roaming = true;
-  s.roamLine = ROAM_LINES[roamRot % ROAM_LINES.length];
-  s.message = "타 본부 협의 이동";
-  walkTo(s, dest);
-}
-
-function onRoamArrive(s, now) {
-  s.state = "working";
-  s.message = "본부 간 크로스체크";
-  s.dwellUntil = now + 1300;
-  s.ambientBubbleUntil = s.dwellUntil;
-  if (!bubbleWouldOverlap(s)) showBubble(s, s.roamLine);
+if (els.resetPromptBtn) {
+  els.resetPromptBtn.addEventListener("click", () => {
+    const s = byId[selectedId];
+    if (!s) return;
+    s.systemPrompt = DEFAULT_PROMPTS[s.id] || "";
+    if (els.promptTextarea) els.promptTextarea.value = s.systemPrompt;
+    saveCurrentStaffPrompt();
+  });
 }
 
 // ---------- 시장 이벤트 트리거 & AI 심층 브리프 ----------
+function getOrderedSelectedStaffIds() {
+  const list = window.KIS_EVENTS.CANONICAL_STAFF_ORDER.filter((id) =>
+    selectedAssignees.has(id)
+  );
+  return list.length ? list : window.KIS_EVENTS.CANONICAL_STAFF_ORDER.slice();
+}
+
 function triggerMarketEvent(input, options = {}) {
-  const task = window.KIS_EVENTS.makeTask(input, options);
+  const chosenIds = options.selectedStaffIds || getOrderedSelectedStaffIds();
+  const task = window.KIS_EVENTS.makeTask(input, {
+    ...options,
+    selectedStaffIds: chosenIds
+  });
   tasks.push(task);
-  log("시장 이벤트 접수", `${task.id} · [${task.category}] ${task.title}`, "info");
+  log(
+    "업무·시장 이벤트 접수",
+    `${task.id} · [${task.category}] ${task.title} (투입: ${chosenIds.length}명)`,
+    "info"
+  );
   renderDom();
   return task;
 }
@@ -1064,14 +1096,22 @@ async function triggerWithCopilotBrief(rawEventText) {
     els.input.value.trim() ||
     "[금리 변동] 한국은행 금융통화위원회 기준금리 25bp 인하(3.00%→2.75%) 결정";
   els.input.value = "";
-  const task = triggerMarketEvent(eventText);
+  const chosenIds = getOrderedSelectedStaffIds();
+  const task = triggerMarketEvent(eventText, { selectedStaffIds: chosenIds });
 
-  // 로컬 서버(/api/market-event)가 켜져 있으면 Copilot/Hermes 브리지로 실시간 본부별 브리프를 받아 업데이트한다.
   try {
+    const customPrompts = Object.fromEntries(
+      chosenIds.map((id) => [id, byId[id]?.systemPrompt || ""])
+    );
     const res = await fetch("/api/market-event", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventText, taskId: task.id })
+      body: JSON.stringify({
+        eventText,
+        taskId: task.id,
+        selectedStaffIds: chosenIds,
+        customPrompts
+      })
     });
     if (!res.ok) return;
     const data = await res.json();
@@ -1083,15 +1123,13 @@ async function triggerWithCopilotBrief(rawEventText) {
         }
       }
       log(
-        "Copilot 5대 본부 심층 분석 반영",
-        `${task.id} · ${data.source || "copilot-engine"} 산출물 연동 완료`,
+        "Copilot 심층 브리프 연동",
+        `${task.id} · ${data.source || "copilot-engine"} 산출물 반영 완료`,
         "success"
       );
       renderDom();
     }
-  } catch (_) {
-    // 정적 파일(file://)로 열었을 때는 내장 금융 시뮬레이션 엔진으로 끊김 없이 작동
-  }
+  } catch (_) {}
 }
 
 function reset() {
@@ -1105,7 +1143,7 @@ function reset() {
       waypoints: [],
       state: "idle",
       stateUntil: 0,
-      message: "대기 중",
+      message: "대기 중 (컴퓨터 꺼짐)",
       lastResult: "-",
       busyTask: null,
       currentZone: s.home
@@ -1113,22 +1151,21 @@ function reset() {
     hideBubble(s);
   }
   currentChainState = {
-    eventTitle: "시장 이벤트를 선택하거나 입력하면 5개 본부가 연쇄 작동합니다.",
+    eventTitle: "시장 이벤트를 선택하거나 직원을 지정해 업무를 지시하면 2층·1층 오피스가 연쇄 작동합니다.",
     activeStage: null,
     completedStages: new Set(),
     reworkStage: false,
     artifacts: {
-      aidev: "이벤트 대기 중",
+      engineer: "이벤트 대기 중",
       ib: "이벤트 대기 중",
       trading: "이벤트 대기 중",
       wholesale: "이벤트 대기 중",
       pb: "이벤트 대기 중"
     }
   };
-  if (CHAT) resetChat();
   log(
-    "KIS 오피스 오픈",
-    "5대 본부(AI개발자·PB·IB·홀세일·운용) 15명 에이전트가 대기 중입니다.",
+    "KIS 2층 증권 오피스 오픈",
+    "2F(정가연·김상우·김의재·이정무) 및 1F PB(이수·김유진·남서현·최만기) 8인이 대기 중입니다.",
     "success"
   );
   renderDom();
@@ -1151,7 +1188,10 @@ if (els.copilotBtn) {
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const presetId = btn.dataset.preset;
-    triggerMarketEvent(window.KIS_EVENTS.getPresetById(presetId));
+    const chosenIds = getOrderedSelectedStaffIds();
+    triggerMarketEvent(window.KIS_EVENTS.getPresetById(presetId, chosenIds), {
+      selectedStaffIds: chosenIds
+    });
   });
 });
 
@@ -1171,8 +1211,12 @@ if (new URLSearchParams(location.search).get("debug")) {
     .join("");
 }
 
+buildWorkstations();
 buildChars();
+renderStaffSelector();
 reset();
+selectStaffForManagement("jeonggayeon");
+loadServerStaffPrompts();
 requestAnimationFrame(frame);
 
 // ---------- 운영판 연결 API (?live=1) ----------
@@ -1194,10 +1238,20 @@ window.OFFICE = {
     name: x.name,
     role: x.role,
     dept: x.dept,
+    floor: x.floor,
     isLead: Boolean(x.isLead)
   })),
   depts: DEPT_LABEL,
   triggerMarketEvent,
+  selectStaffForManagement,
+  getSelectedAssignees: () => Array.from(selectedAssignees),
+  setSelectedAssignees: (ids) => {
+    selectedAssignees.clear();
+    (ids || []).forEach((id) => {
+      if (byId[id]) selectedAssignees.add(id);
+    });
+    renderStaffSelector();
+  },
   setState: liveSetState,
   playHandoff: livePlayHandoff,
   setDept(dept, opts = {}) {
@@ -1213,7 +1267,7 @@ window.OFFICE = {
       id: it.id || `k${i}`,
       title: it.title || "",
       instruction: it.title || "",
-      dept: DEPT_LABEL[it.dept] || it.dept || "AI개발자 본부",
+      dept: DEPT_LABEL[it.dept] || it.dept || "Engineer",
       status: it.status === "running" ? "active" : it.status === "done" ? "done" : "queued",
       result: it.result || "-",
       steps: [],
@@ -1224,23 +1278,6 @@ window.OFFICE = {
   }
 };
 if (LIVE) document.body.classList.add("live");
-
-if (CAPTURE) {
-  document.body.classList.add("capture");
-  if (CHAT) {
-    document.body.classList.add("chat");
-    els.chatPanel.hidden = false;
-  }
-  if (!LIVE) {
-    triggerMarketEvent(window.KIS_EVENTS.nextSample());
-    setInterval(() => {
-      if (running && tasks.length === 0) triggerMarketEvent(window.KIS_EVENTS.nextSample());
-    }, 3000);
-    setInterval(() => {
-      if (running) ambientChatter(performance.now());
-    }, 3400);
-  }
-}
 
 setInterval(() => {
   const now = performance.now();

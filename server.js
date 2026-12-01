@@ -8,6 +8,7 @@ const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const officeDir = path.join(rootDir, "office");
 const reportsDir = path.join(rootDir, "reports");
+const staffPromptsPath = path.join(rootDir, "profiles", "staff_prompts.json");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -40,26 +41,26 @@ async function saveChainReport(taskId, eventText, outputs) {
     "",
     `- **발생 이벤트**: ${eventText}`,
     `- **작성 시각**: ${new Date().toISOString()}`,
-    `- **연쇄 경로**: AI개발자(\`aidev\`) → IB(\`ib\`) → 운용(\`trading\`) → 홀세일(\`wholesale\`) → PB(\`pb\`) → 컴플라이언스 검수(\`PASS\`)`,
+    `- **연쇄 경로**: Engineer(\`engineer\`) → IB(\`ib\`) → Trading(\`trading\`) → Wholesale(\`wholesale\`) → PB(\`pb\`) → 금소법 검수(\`PASS\`)`,
     `- **엔진**: GitHub Copilot (Hermes Provider: \`copilot\`)`,
     "",
-    "## 1. AI개발자 본부 (`aidev` · 한도윤 리드)",
-    outputs.aidev,
+    "## 1. Engineer 본부 (`engineer` · 정가연)",
+    outputs.engineer,
     "",
-    "## 2. IB 기업금융 본부 (`ib` · 이도현 본부장)",
+    "## 2. IB 기업금융 본부 (`ib` · 김상우)",
     outputs.ib,
     "",
-    "## 3. 운용 본부 (`trading` · 차민혁 본부장)",
+    "## 3. Trading 운용 본부 (`trading` · 김의재)",
     outputs.trading,
     "",
-    "## 4. 홀세일 기관영업 본부 (`wholesale` · 정수아 본부장)",
+    "## 4. Wholesale 기관영업 본부 (`wholesale` · 이정무)",
     outputs.wholesale,
     "",
-    "## 5. PB 자산관리 본부 (`pb` · 박세연 본부장)",
+    "## 5. PB 자산관리 본부 (`pb` · 이수·김유진·남서현·최만기)",
     outputs.pb,
     "",
     "---",
-    "> **금융소비자보호법 및 컴플라이언스 고지 (강판정 가드 검수 완료)**: 본 문서는 공개된 공시·금리 데이터를 기반으로 작성된 시뮬레이션·연구용 브리프이며, 실계좌 주문 및 대외 발송 전 반드시 대표/승인권자의 최종 승인이 필요합니다."
+    "> **금융소비자보호법 및 컴플라이언스 고지 (최만기 PB 검수 완료)**: 본 문서는 공개된 공시·금리 데이터를 기반으로 작성된 시뮬레이션·연구용 브리프이며, 실계좌 주문 및 대외 발송 전 반드시 대표/승인권자의 최종 승인이 필요합니다."
   ].join("\n");
   await fs.writeFile(filePath, md, "utf8");
   return filePath;
@@ -73,8 +74,39 @@ export async function handleRequest(req, res) {
       sendJson(res, 200, {
         status: "ok",
         provider: "copilot",
-        departments: ["aidev", "pb", "ib", "wholesale", "trading"]
+        departments: ["engineer", "pb", "ib", "wholesale", "trading"]
       });
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/staff") {
+      try {
+        const raw = await fs.readFile(staffPromptsPath, "utf8");
+        sendJson(res, 200, { staff: JSON.parse(raw) });
+      } catch (_) {
+        sendJson(res, 200, { staff: {} });
+      }
+      return;
+    }
+
+    const promptMatch = url.pathname.match(/^\/api\/staff\/([a-z0-9_]+)\/prompt$/i);
+    if (req.method === "PUT" && promptMatch) {
+      const staffId = promptMatch[1];
+      const body = await readJson(req);
+      let all = {};
+      try {
+        all = JSON.parse(await fs.readFile(staffPromptsPath, "utf8"));
+      } catch (_) {}
+      all[staffId] = {
+        ...(all[staffId] || {}),
+        id: staffId,
+        name: body.name || all[staffId]?.name || staffId,
+        dept: body.dept || all[staffId]?.dept || "engineer",
+        role: body.role || all[staffId]?.role || "",
+        systemPrompt: body.systemPrompt || ""
+      };
+      await fs.writeFile(staffPromptsPath, JSON.stringify(all, null, 2), "utf8");
+      sendJson(res, 200, { status: "saved", staff: all[staffId] });
       return;
     }
 
