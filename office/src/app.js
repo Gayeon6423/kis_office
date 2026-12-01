@@ -117,7 +117,15 @@ const els = {
   pause: document.getElementById("pauseBtn"),
   reset: document.getElementById("resetBtn"),
   artifactBadge: document.getElementById("artifactBadge"),
-  reportBoard: document.getElementById("reportBoard")
+  reportBoard: document.getElementById("reportBoard"),
+  deliverableBadge: document.getElementById("deliverableBadge"),
+  deliverableBoard: document.getElementById("deliverableBoard"),
+  deliverableSelect: document.getElementById("deliverableSelect"),
+  copyDeliverableBtn: document.getElementById("copyDeliverableBtn"),
+  downloadWordBtn: document.getElementById("downloadWordBtn"),
+  downloadPdfBtn: document.getElementById("downloadPdfBtn"),
+  downloadHtmlBtn: document.getElementById("downloadHtmlBtn"),
+  printArea: document.getElementById("printArea")
 };
 
 function loadStoredPromptOverrides() {
@@ -177,6 +185,8 @@ const selectedAssignees = new Set(staff.map((s) => s.id));
 let tasks = [];
 let logs = [];
 let submittedReports = []; // 직원들이 제출한 구조화된 '업무 보고' 카드 목록
+let deliverables = []; // 완료된 업무별 종합 '업무 결과물' 목록 (최신순)
+let selectedDeliverableId = null;
 let activeTaskTitle = "";
 let running = true;
 let selectedId = "jeonggayeon";
@@ -403,13 +413,14 @@ function renderReportBoard() {
       const bulletsHtml = (item.bullets || [])
         .map((b) => `<li>${b}</li>`)
         .join("");
+      const aiBadge = item.isAiGenerated ? `<span class="ai-badge" title="GitHub Copilot이 생성한 보고입니다">🤖 Copilot</span>` : "";
 
       return `
         <article class="report-card ${isWorking ? "is-working" : "is-done"}" style="--dept:${DEPT_COLOR[s.dept]}">
           <header class="report-card__head">
             <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
             <div class="report-card__who">
-              <strong>${s.name} <span class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</span></strong>
+              <strong>${s.name} <span class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</span>${aiBadge}</strong>
               <small>${s.role}</small>
             </div>
             <span class="report-card__status">${isWorking ? "💻 작성 중..." : "✓ 보고 완료"}</span>
@@ -420,6 +431,161 @@ function renderReportBoard() {
       `;
     })
     .join("");
+}
+
+// ---------- 업무 결과물(최종 보고서) 생성 & 렌더링 ----------
+function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+function buildDeliverableFromTask(task) {
+  const order =
+    Array.isArray(task.selectedStaffIds) && task.selectedStaffIds.length
+      ? task.selectedStaffIds
+      : CANONICAL_STAFF_ORDER;
+  const participants = order
+    .map((id) => submittedReports.find((r) => r.staffId === id && r.status === "done"))
+    .filter(Boolean)
+    .map((r) => {
+      const s = byId[r.staffId] || {};
+      return {
+        staffId: r.staffId,
+        name: s.name || r.staffId,
+        dept: s.dept || "",
+        role: s.role || "",
+        floor: s.floor || "",
+        headline: r.headline,
+        bullets: (r.bullets || []).slice(),
+        isAiGenerated: Boolean(r.isAiGenerated)
+      };
+    });
+
+  return {
+    id: task.id,
+    title: task.title || task.instruction,
+    instruction: task.instruction,
+    participants,
+    isAiGenerated: Boolean(task.isAiGenerated),
+    generatedAt: new Date()
+  };
+}
+
+function getSelectedDeliverable() {
+  if (!deliverables.length) return null;
+  return deliverables.find((d) => d.id === selectedDeliverableId) || deliverables[0];
+}
+
+function buildDeliverablePlainText(d) {
+  const lines = [`[${d.id}] ${d.title}`, `업무 지시: ${d.instruction}`, `작성 시각: ${d.generatedAt.toLocaleString("ko-KR")}`, ""];
+  d.participants.forEach((p) => {
+    lines.push(`■ ${p.name} (${p.floor}F ${DEPT_LABEL[p.dept] || ""})`);
+    lines.push(p.headline);
+    p.bullets.forEach((b) => lines.push(`- ${b}`));
+    lines.push("");
+  });
+  lines.push("※ 본 결과물은 시뮬레이션 보고서이며, 실제 활용 전 담당자 최종 검수가 필요합니다.");
+  return lines.join("\n");
+}
+
+function buildDeliverableBodyMarkup(d) {
+  return `
+    <h1>[${escapeHtml(d.id)}] ${escapeHtml(d.title)}</h1>
+    <p><b>업무 지시:</b> ${escapeHtml(d.instruction)}</p>
+    <p><b>작성 시각:</b> ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</p>
+    <hr />
+    ${d.participants
+      .map(
+        (p) => `
+      <h3>${escapeHtml(p.name)} (${escapeHtml(String(p.floor))}F ${escapeHtml(DEPT_LABEL[p.dept] || "")})</h3>
+      <p style="font-weight:bold;">${escapeHtml(p.headline)}</p>
+      <ul>${p.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+      )
+      .join("")}
+    <hr />
+    <p style="color:#64748b;font-size:12px;">※ 본 결과물은 시뮬레이션 보고서이며, 실제 활용 전 담당자 최종 검수가 필요합니다.</p>
+  `;
+}
+
+function buildDeliverableHtmlDocument(d) {
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>${escapeHtml(d.id)}_업무결과물</title>
+<style>
+  body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; padding: 24px; color:#1f2937; line-height:1.6; }
+  h1 { font-size: 20px; margin-bottom: 6px; }
+  h3 { font-size: 15px; margin-top: 18px; color:#1f3a5f; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  hr { border: none; border-top: 1px solid #dcd6cc; margin: 16px 0; }
+</style>
+</head>
+<body>${buildDeliverableBodyMarkup(d)}</body>
+</html>`;
+}
+
+function downloadBlob(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function renderDeliverableBoard() {
+  if (!els.deliverableBoard) return;
+  const d = getSelectedDeliverable();
+
+  if (els.deliverableBadge) {
+    els.deliverableBadge.textContent = deliverables.length ? `완료 ${deliverables.length}건` : "대기 중";
+  }
+  if (els.deliverableSelect) {
+    els.deliverableSelect.hidden = deliverables.length === 0;
+    els.deliverableSelect.innerHTML = deliverables
+      .map((item, i) => `<option value="${item.id}">${i === 0 ? "최신 · " : ""}${item.id} · ${item.title}</option>`)
+      .join("");
+    if (d) els.deliverableSelect.value = d.id;
+  }
+  [els.copyDeliverableBtn, els.downloadWordBtn, els.downloadPdfBtn, els.downloadHtmlBtn].forEach((btn) => {
+    if (btn) btn.disabled = !d;
+  });
+
+  if (!d) {
+    els.deliverableBoard.innerHTML = `<p class="empty">업무 지시가 완료되면 담당 직원들의 보고를 종합한 <b>최종 업무 결과물</b>을 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>`;
+    return;
+  }
+
+  els.deliverableBoard.innerHTML = `
+    <div class="deliverable-doc">
+      <header class="deliverable-doc__head">
+        <h3>[${d.id}] ${d.title} ${d.isAiGenerated ? `<span class="ai-badge" title="GitHub Copilot이 생성한 결과물입니다">🤖 Copilot 생성</span>` : ""}</h3>
+        <small>업무 지시: ${d.instruction}</small>
+        <small>작성 시각: ${d.generatedAt.toLocaleString("ko-KR")}</small>
+      </header>
+      ${d.participants
+        .map(
+          (p) => `
+        <section class="deliverable-doc__item" style="--dept:${DEPT_COLOR[p.dept] || "#8b95a7"}">
+          <h4>${p.name} <span class="dept-tag" style="background:${DEPT_COLOR[p.dept] || "#8b95a7"}">${p.floor}F ${DEPT_LABEL[p.dept] || ""}</span></h4>
+          <p class="deliverable-doc__headline">${p.headline}</p>
+          <ul>${p.bullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+        </section>`
+        )
+        .join("")}
+      <p class="deliverable-doc__footer">※ 본 결과물은 ${d.isAiGenerated ? "GitHub Copilot이 생성한 AI 브리프이며" : "시뮬레이션 보고서이며"}, 실제 활용 전 담당자 최종 검수가 필요합니다.</p>
+    </div>
+  `;
 }
 
 // ---------- 파이프라인 엔진 ----------
@@ -449,6 +615,13 @@ function advance(task, now) {
   if (!step) {
     task.status = "done";
     log("전체 업무 보고 완료", `${task.id} · ${task.result}`, "success");
+    const deliverable = buildDeliverableFromTask(task);
+    if (deliverable.participants.length) {
+      deliverables.unshift(deliverable);
+      deliverables = deliverables.slice(0, 20);
+      selectedDeliverableId = deliverable.id;
+      log("업무 결과물 생성", `${deliverable.id} · "${deliverable.title}" 종합 보고서가 완성되었습니다.`, "success");
+    }
     tasks = tasks.filter((t) => t !== task);
     renderDom();
     return;
@@ -477,7 +650,8 @@ function advance(task, now) {
         staffId: s.id,
         status: "working",
         headline: step.report.headline,
-        bullets: step.report.bullets
+        bullets: step.report.bullets,
+        isAiGenerated: Boolean(step.report.isAiGenerated)
       });
     }
   }
@@ -524,12 +698,14 @@ function onStepDone(s, now) {
       target.status = "done";
       target.headline = step.report.headline;
       target.bullets = step.report.bullets;
+      target.isAiGenerated = Boolean(step.report.isAiGenerated);
     } else {
       submittedReports.push({
         staffId: s.id,
         status: "done",
         headline: step.report.headline,
-        bullets: step.report.bullets
+        bullets: step.report.bullets,
+        isAiGenerated: Boolean(step.report.isAiGenerated)
       });
     }
     if (!task.completedDepts.includes(s.dept)) {
@@ -839,6 +1015,7 @@ function selectStaffForManagement(staffId) {
 
 function renderDom() {
   renderReportBoard();
+  renderDeliverableBoard();
   renderQueue();
   renderAgents();
   renderDetail();
@@ -1003,18 +1180,60 @@ function getOrderedSelectedStaffIds() {
   return list.length ? list : window.KIS_EVENTS.CANONICAL_STAFF_ORDER.slice();
 }
 
-function triggerMarketEvent(input, options = {}) {
+// 백엔드 /api/market-event(Hermes × GitHub Copilot)에 실제 AI 생성을 요청한다.
+// 실패/타임아웃 시 null을 반환하며, 호출부는 null이면 템플릿 시뮬레이션으로 자연스럽게 대체한다.
+async function requestAiStaffReports(eventText, taskId) {
+  try {
+    const res = await fetch("/api/market-event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventText, useHermes: true, taskId })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.source === "hermes-copilot-live" && data.staffReports) {
+      return data.staffReports;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setCommandUiBusy(isBusy) {
+  const submitBtn = els.form?.querySelector("button[type=submit]");
+  if (submitBtn) submitBtn.disabled = isBusy;
+  if (els.copilotBtn) els.copilotBtn.disabled = isBusy;
+  if (els.input) els.input.disabled = isBusy;
+}
+
+async function triggerMarketEvent(input, options = {}) {
   const chosenIds = options.selectedStaffIds || getOrderedSelectedStaffIds();
+  const eventTextForAi = typeof input === "string" ? input : (input && input.instruction) || "";
+  const pendingTaskId = `KIS-${Date.now()}`;
+
+  setCommandUiBusy(true);
+  log(
+    "AI 분석 요청",
+    `GitHub Copilot에게 "${eventTextForAi}" 업무 분석을 요청했습니다. 잠시만 기다려 주세요...`,
+    "info"
+  );
+  renderDom();
+
+  const aiReports = await requestAiStaffReports(eventTextForAi, pendingTaskId);
+
   const task = window.KIS_EVENTS.makeTask(input, {
     ...options,
-    selectedStaffIds: chosenIds
+    selectedStaffIds: chosenIds,
+    aiReports
   });
   tasks.push(task);
   log(
-    "업무 지시 접수",
+    aiReports ? "업무 지시 접수 (Copilot 생성)" : "업무 지시 접수 (템플릿)",
     `${task.id} · "${task.title}" (담당: ${chosenIds.length}명)`,
     "info"
   );
+  setCommandUiBusy(false);
   renderDom();
   return task;
 }
@@ -1074,6 +1293,72 @@ els.pause.addEventListener("click", () => {
   running = !running;
   els.pause.textContent = running ? "일시정지" : "재개";
 });
+
+// ---------- 업무 결과물 복사 / Word / PDF / HTML 다운로드 ----------
+if (els.deliverableSelect) {
+  els.deliverableSelect.addEventListener("change", () => {
+    selectedDeliverableId = els.deliverableSelect.value;
+    renderDeliverableBoard();
+  });
+}
+
+if (els.copyDeliverableBtn) {
+  els.copyDeliverableBtn.addEventListener("click", async () => {
+    const d = getSelectedDeliverable();
+    if (!d) return;
+    const text = buildDeliverablePlainText(d);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } catch (copyError) {
+        log("복사 실패", "브라우저에서 클립보드 복사를 지원하지 않습니다.", "warn");
+        document.body.removeChild(ta);
+        return;
+      }
+      document.body.removeChild(ta);
+    }
+    log("업무 결과물 복사", `${d.id} 결과물 내용을 클립보드에 복사했습니다.`, "success");
+  });
+}
+
+if (els.downloadHtmlBtn) {
+  els.downloadHtmlBtn.addEventListener("click", () => {
+    const d = getSelectedDeliverable();
+    if (!d) return;
+    downloadBlob(`${d.id}_업무결과물.html`, buildDeliverableHtmlDocument(d), "text/html;charset=utf-8");
+    log("업무 결과물 다운로드", `${d.id} 결과물을 HTML 파일로 저장했습니다.`, "success");
+  });
+}
+
+if (els.downloadWordBtn) {
+  els.downloadWordBtn.addEventListener("click", () => {
+    const d = getSelectedDeliverable();
+    if (!d) return;
+    const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="UTF-8" /><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--></head>
+<body>${buildDeliverableBodyMarkup(d)}</body></html>`;
+    downloadBlob(`${d.id}_업무결과물.doc`, wordHtml, "application/msword;charset=utf-8");
+    log("업무 결과물 다운로드", `${d.id} 결과물을 Word 파일로 저장했습니다.`, "success");
+  });
+}
+
+if (els.downloadPdfBtn) {
+  els.downloadPdfBtn.addEventListener("click", () => {
+    const d = getSelectedDeliverable();
+    if (!d || !els.printArea) return;
+    els.printArea.innerHTML = buildDeliverableBodyMarkup(d);
+    log("업무 결과물 PDF 저장", `인쇄 창에서 프린터를 'PDF로 저장'으로 선택하면 ${d.id} 결과물이 PDF로 저장됩니다.`, "info");
+    setTimeout(() => window.print(), 60);
+  });
+}
 
 if (new URLSearchParams(location.search).get("debug")) {
   els.zoneDebug.hidden = false;

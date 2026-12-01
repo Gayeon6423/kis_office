@@ -304,7 +304,21 @@
   }
 
   // 사용자의 자유 지시문(customInstruction)에 맞춰 각 직원의 업무 보고서를 이해하기 쉬운 구조(핵심 요약 + 상세 항목 3줄)로 생성
-  function buildStructuredStaffReport(staffId, eventSpec, customInstruction) {
+  // aiReports가 주어지면(Hermes/Copilot이 실제로 생성한 결과) 템플릿 대신 그 내용을 그대로 사용한다.
+  function buildStructuredStaffReport(staffId, eventSpec, customInstruction, aiReports) {
+    const aiReport = aiReports && aiReports[staffId];
+    if (aiReport && aiReport.headline) {
+      return {
+        staffId,
+        name: STAFF_NAMES[staffId],
+        role: STAFF_ROLES[staffId],
+        dept: STAFF_DEPT[staffId],
+        headline: aiReport.headline,
+        bullets: Array.isArray(aiReport.bullets) ? aiReport.bullets.slice() : [],
+        isAiGenerated: true
+      };
+    }
+
     const base = eventSpec.staffReports?.[staffId] || MARKET_EVENT_PRESETS[0].staffReports[staffId];
     const topic = customInstruction || eventSpec.title;
     const isCustom =
@@ -401,8 +415,8 @@
     };
   }
 
-  function buildStaffWorkSpec(staffId, eventSpec, customInstruction) {
-    const report = buildStructuredStaffReport(staffId, eventSpec, customInstruction);
+  function buildStaffWorkSpec(staffId, eventSpec, customInstruction, aiReports) {
+    const report = buildStructuredStaffReport(staffId, eventSpec, customInstruction, aiReports);
     const shortBubbles = {
       jeonggayeon: "공시·시장 데이터를 확인해서 보기 쉽게 정리하고 있어요!",
       kimsangwoo: "기업 실적과 재무에 어떤 영향이 있는지 분석 중입니다.",
@@ -426,7 +440,7 @@
     };
   }
 
-  function buildChainSteps(eventSpec, selectedStaffIds, customInstruction) {
+  function buildChainSteps(eventSpec, selectedStaffIds, customInstruction, aiReports) {
     const requested =
       Array.isArray(selectedStaffIds) && selectedStaffIds.length
         ? selectedStaffIds.filter((id) => CANONICAL_STAFF_ORDER.includes(id))
@@ -438,7 +452,7 @@
     const steps = [];
     for (let i = 0; i < activeIds.length; i += 1) {
       const currentId = activeIds[i];
-      const workSpec = buildStaffWorkSpec(currentId, eventSpec, customInstruction);
+      const workSpec = buildStaffWorkSpec(currentId, eventSpec, customInstruction, aiReports);
       if (!workSpec) continue;
 
       if (i > 0) {
@@ -500,22 +514,24 @@
         ? input.selectedStaffIds.slice()
         : CANONICAL_STAFF_ORDER.slice();
 
+    const aiReports = options.aiReports || null;
+
     const effectiveTitle =
       options.title ||
       (customInstruction && customInstruction !== preset.instruction
         ? customInstruction
         : preset.title);
 
-    const steps = buildChainSteps(preset, selectedStaffIds, customInstruction);
+    const steps = buildChainSteps(preset, selectedStaffIds, customInstruction, aiReports);
     const participantNames = selectedStaffIds.map((id) => STAFF_NAMES[id] || id).join(", ");
 
     // 하위 호환용 부서별 요약 텍스트
     const outputs = {
-      engineer: buildStructuredStaffReport("jeonggayeon", preset, customInstruction).headline,
-      ib: buildStructuredStaffReport("kimsangwoo", preset, customInstruction).headline,
-      trading: buildStructuredStaffReport("kimuijae", preset, customInstruction).headline,
-      wholesale: buildStructuredStaffReport("leejungmoo", preset, customInstruction).headline,
-      pb: buildStructuredStaffReport("leesoo", preset, customInstruction).headline
+      engineer: buildStructuredStaffReport("jeonggayeon", preset, customInstruction, aiReports).headline,
+      ib: buildStructuredStaffReport("kimsangwoo", preset, customInstruction, aiReports).headline,
+      trading: buildStructuredStaffReport("kimuijae", preset, customInstruction, aiReports).headline,
+      wholesale: buildStructuredStaffReport("leejungmoo", preset, customInstruction, aiReports).headline,
+      pb: buildStructuredStaffReport("leesoo", preset, customInstruction, aiReports).headline
     };
 
     return {
@@ -528,6 +544,7 @@
       title: effectiveTitle,
       instruction: customInstruction || preset.instruction,
       summary: preset.summary,
+      isAiGenerated: Boolean(aiReports),
       outputs,
       completedDepts: [],
       result: `${selectedStaffIds.length}명 업무 보고 완료`,

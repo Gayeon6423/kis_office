@@ -2,7 +2,7 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateMarketChainBrief } from "./server/providers/copilotCli.js";
+import { generateMarketChainBrief, STAFF_META, STAFF_ORDER } from "./server/providers/copilotCli.js";
 
 const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -32,33 +32,25 @@ async function readJson(req) {
   return JSON.parse(raw);
 }
 
-async function saveChainReport(taskId, eventText, outputs) {
+async function saveChainReport(taskId, eventText, staffReports) {
   await fs.mkdir(reportsDir, { recursive: true });
   const safeId = String(taskId || `KIS-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
   const filePath = path.join(reportsDir, `${safeId}_5대본부_연쇄보고서.md`);
+  const sections = STAFF_ORDER.map((id, i) => {
+    const meta = STAFF_META[id];
+    const report = staffReports[id] || { headline: "", bullets: [] };
+    const bullets = (report.bullets || []).map((b) => `- ${b}`).join("\n");
+    return [`## ${i + 1}. ${meta.name} (${meta.role})`, report.headline, bullets].filter(Boolean).join("\n");
+  });
   const md = [
-    `# [${safeId}] KIS 5대 본부 시장 이벤트 연쇄 대응 리포트`,
+    `# [${safeId}] KIS 증권 오피스 8인 업무 결과 보고서`,
     "",
     `- **발생 이벤트**: ${eventText}`,
     `- **작성 시각**: ${new Date().toISOString()}`,
-    `- **연쇄 경로**: Engineer(\`engineer\`) → IB(\`ib\`) → Trading(\`trading\`) → Wholesale(\`wholesale\`) → PB(\`pb\`) → 금소법 검수(\`PASS\`)`,
+    `- **연쇄 경로**: Engineer → IB → Trading → Wholesale → PB → 금소법 검수(\`PASS\`)`,
     `- **엔진**: GitHub Copilot (Hermes Provider: \`copilot\`)`,
     "",
-    "## 1. Engineer 본부 (`engineer` · 정가연)",
-    outputs.engineer,
-    "",
-    "## 2. IB 기업금융 본부 (`ib` · 김상우)",
-    outputs.ib,
-    "",
-    "## 3. Trading 운용 본부 (`trading` · 김의재)",
-    outputs.trading,
-    "",
-    "## 4. Wholesale 기관영업 본부 (`wholesale` · 이정무)",
-    outputs.wholesale,
-    "",
-    "## 5. PB 자산관리 본부 (`pb` · 이수·김유진·남서현·최만기)",
-    outputs.pb,
-    "",
+    ...sections.flatMap((s) => [s, ""]),
     "---",
     "> **금융소비자보호법 및 컴플라이언스 고지 (최만기 PB 검수 완료)**: 본 문서는 공개된 공시·금리 데이터를 기반으로 작성된 시뮬레이션·연구용 브리프이며, 실계좌 주문 및 대외 발송 전 반드시 대표/승인권자의 최종 승인이 필요합니다."
   ].join("\n");
@@ -121,12 +113,13 @@ export async function handleRequest(req, res) {
         eventText,
         useHermes: Boolean(body.useHermes)
       });
-      const reportPath = await saveChainReport(body.taskId, eventText, brief.outputs);
+      const reportPath = await saveChainReport(body.taskId, eventText, brief.staffReports);
       sendJson(res, 200, {
         taskId: body.taskId || "KIS-LIVE",
         eventText,
         source: brief.source,
         outputs: brief.outputs,
+        staffReports: brief.staffReports,
         reportPath
       });
       return;

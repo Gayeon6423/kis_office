@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KIS AI 가상오피스 — 2층 증권사 오피스 (Engineer·IB·Trading·Wholesale·PB 8인)</title>
+  <title>KIS AI 증권 오피스 </title>
   <link rel="stylesheet" href="src/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
       <p class="eyebrow">KOREA INVESTMENT &amp; SECURITIES · AI VIRTUAL OFFICE</p>
-      <h1>KIS AI 증권 오피스 — 2F Engineer·IB·Trading·Wholesale / 1F PB 라운지</h1>
+      <h1>KIS AI 증권 오피스 — Engineer·IB·Trading·Wholesale·PB</h1>
     </div>
     <div class="topbar-actions">
       <button id="pauseBtn" type="button" class="primary">일시정지</button>
@@ -64,7 +64,7 @@
     <section class="stage-wrap">
       <div class="card stage-card">
         <div class="card-head">
-          <h2>2층 KIS 증권 오피스 — 2F 부서별 파티션(4석) · 1F PB 자산관리 라운지(4석)</h2>
+          <h2>KIS AI 증권 오피스 </h2>
           <span class="legend">
             <i style="--c:#8b95a7"></i>대기(PC 꺼짐) <i style="--c:#3b6ea5"></i>이동·전달 <i style="--c:#15965f"></i>작업 중(PC 켜짐) <i style="--c:#d9822b"></i>검수 중(PC 켜짐) <i style="--c:#7b61ff"></i>보고 완료
           </span>
@@ -83,6 +83,25 @@
       <section class="card">
         <div class="card-head"><h2>실시간 오피스 활동 로그</h2><span id="eventCount">0 logs</span></div>
         <div id="eventLog" class="events"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>업무 결과물</h2>
+          <span id="deliverableBadge">대기 중</span>
+        </div>
+        <div class="deliverable-toolbar">
+          <select id="deliverableSelect" class="deliverable-select" title="완료된 업무 중 선택" hidden></select>
+          <div class="deliverable-actions">
+            <button type="button" id="copyDeliverableBtn" class="mini-btn" disabled>📋 내용 복사</button>
+            <button type="button" id="downloadWordBtn" class="mini-btn" disabled>📄 Word</button>
+            <button type="button" id="downloadPdfBtn" class="mini-btn" disabled>🖨️ PDF</button>
+            <button type="button" id="downloadHtmlBtn" class="mini-btn" disabled>🌐 HTML</button>
+          </div>
+        </div>
+        <div id="deliverableBoard" class="deliverable-board">
+          <p class="empty">업무 지시가 완료되면 담당 직원들의 보고를 종합한 <b>최종 업무 결과물</b>을 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>
+        </div>
       </section>
     </section>
 
@@ -115,6 +134,8 @@
       </section>
     </aside>
   </main>
+
+  <div id="printArea" class="print-only"></div>
 
   <script src="core/events.js"></script>
   <script src="src/app.js"></script>

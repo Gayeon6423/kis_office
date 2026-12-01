@@ -285,6 +285,14 @@ button.secondary {
   align-items: center;
   gap: 5px;
 }
+.ai-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffffff;
+  background: #1f3a5f;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
 .report-card__who small {
   font-size: 10.5px;
   color: var(--sub);
@@ -762,6 +770,118 @@ button.secondary {
 .event-item.warn {
   border-color: #d9822b;
   background: #fffbeb;
+}
+
+/* ---------- 업무 결과물(최종 보고서) 보드 ---------- */
+.deliverable-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.deliverable-select {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #ffffff;
+}
+.deliverable-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.deliverable-actions .mini-btn {
+  flex: none;
+}
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.mini-btn:disabled:hover {
+  background: #f8f6f2;
+}
+.deliverable-board {
+  overflow-y: auto;
+  max-height: 420px;
+}
+.deliverable-doc {
+  border: 1.5px solid #e2ddd5;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: #fcfbf9;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.deliverable-doc__head h3 {
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.deliverable-doc__head small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--sub);
+  line-height: 1.5;
+}
+.deliverable-doc__item {
+  border-left: 4px solid var(--dept);
+  padding-left: 10px;
+}
+.deliverable-doc__item h4 {
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.deliverable-doc__headline {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #111827;
+  background: #f3f1ec;
+  padding: 6px 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.deliverable-doc__item ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.deliverable-doc__item li {
+  font-size: 11.8px;
+  color: #374151;
+  line-height: 1.45;
+}
+.deliverable-doc__footer {
+  font-size: 11px;
+  color: var(--sub);
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+
+/* 화면에서는 숨기고, PDF 인쇄(Ctrl+P → PDF로 저장) 시에만 노출되는 영역 */
+.print-only { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  #printArea, #printArea * { visibility: visible; }
+  #printArea {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+  }
 }
 
 /* 우측 직원 카드 리스트 & 시스템 프롬프트 편집기 */

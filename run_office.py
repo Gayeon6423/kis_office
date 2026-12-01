@@ -25,63 +25,133 @@ PORT = int(os.environ.get("KIS_OFFICE_PORT", "8795"))
 STAGE_PROMPTS_PATH = ROOT_DIR / "profiles" / "staff_prompts.json"
 DEPARTMENTS = ["engineer", "pb", "ib", "wholesale", "trading"]
 
+# office/core/events.js의 CANONICAL_STAFF_ORDER와 동일한 8인 체계
+STAFF_META = {
+    "jeonggayeon": {"name": "정가연", "dept": "engineer", "role": "Engineer · 데이터/퀀트"},
+    "kimsangwoo": {"name": "김상우", "dept": "ib", "role": "IB · 기업금융 분석"},
+    "kimuijae": {"name": "김의재", "dept": "trading", "role": "Trading · 자산운용"},
+    "leejungmoo": {"name": "이정무", "dept": "wholesale", "role": "Wholesale · 기관영업"},
+    "leesoo": {"name": "이수", "dept": "pb", "role": "PB · 자산관리 총괄"},
+    "kimyujin": {"name": "김유진", "dept": "pb", "role": "PB · 포트폴리오 설계"},
+    "namseohyun": {"name": "남서현", "dept": "pb", "role": "PB · 절세·인컴 자문"},
+    "choimangi": {"name": "최만기", "dept": "pb", "role": "PB · 연금·금소법 검수"},
+}
+STAFF_ORDER = list(STAFF_META.keys())
+DEPT_LEAD = {"engineer": "jeonggayeon", "ib": "kimsangwoo", "trading": "kimuijae", "wholesale": "leejungmoo", "pb": "leesoo"}
+
+
+def _derive_dept_outputs(staff_reports: dict) -> dict:
+    return {dept: staff_reports.get(lead_id, {}).get("headline", "") for dept, lead_id in DEPT_LEAD.items()}
+
 
 def build_structured_fallback(event_text: str) -> dict:
     raw = (event_text or "").strip() or "시장 이벤트"
-    is_rate = bool(re.search(r"금리|금통위|한국은행|BOK|FOMC|기준금리|국고채|bp", raw, re.I))
-    is_valueup = bool(re.search(r"자사주|소각|밸류업|배당|주주환원|CET1", raw, re.I))
-    is_fx = bool(re.search(r"환율|달러|CPI|물가|쇼크|유가", raw, re.I))
+    staff_reports = {
+        "jeonggayeon": {
+            "headline": f"'{raw}' 관련 기초 데이터 수집 및 핵심 수치 검증 완료",
+            "bullets": [
+                f"확인 내용: '{raw}' 관련 공식 공시·지표 원문과 시장 데이터를 수집하여 이상 여부를 점검했습니다.",
+                "핵심 요약: 관련 업종 및 시장 지표의 과거 평균 변동 폭과 핵심 수치를 한눈에 비교할 수 있도록 정리했습니다.",
+                "다음 조치: 검증된 기초 데이터를 IB(김상우)·Trading(김의재) 팀으로 전달 완료했습니다.",
+            ],
+        },
+        "kimsangwoo": {
+            "headline": f"'{raw}'에 따른 기업 재무 영향 및 적정 가치(밸류에이션) 분석",
+            "bullets": [
+                "재무 영향: 해당 이슈가 관련 기업의 매출·영업이익과 자금 조달 비용에 미치는 실질적인 영향을 분석했습니다.",
+                "긍정/유의 요인: 기대되는 성장 기회뿐만 아니라 주의할 리스크 요인도 함께 정리했습니다.",
+                "다음 조치: 운용 및 영업 부서에서 바로 참고할 수 있도록 핵심 재무 요약을 인계했습니다.",
+            ],
+        },
+        "kimuijae": {
+            "headline": f"'{raw}' 반영 포트폴리오 비중 조정안 및 리스크 관리 기준",
+            "bullets": [
+                "운용 방향: 수혜가 예상되는 자산군의 권장 편입 비중과 현금 보유 비율을 산출했습니다.",
+                "실행 원칙: 2~3회 분할 편입 기준과 목표 수익/손절 관리 구간을 설정했습니다.",
+                "리스크 점검: 하우스 위험 한도(VaR) 범위 내에서 안전하게 운용 가능한 수준임을 확인했습니다.",
+            ],
+        },
+        "leejungmoo": {
+            "headline": f"'{raw}' 관련 주요 기관·외국인 수급 동향 및 영업 포인트",
+            "bullets": [
+                "수급 흐름: 연기금·자산운용사·외국인 투자자들의 자금 이동을 정리했습니다.",
+                "핵심 포인트: 기관 및 법인 고객에게 제안할 수 있는 핵심 투자 포인트 3가지를 요약했습니다.",
+                "다음 조치: 1층 PB팀이 개인 고객 상담에도 활용할 수 있도록 기관 수급 요약을 공유했습니다.",
+            ],
+        },
+        "leesoo": {
+            "headline": f"'{raw}' 관련 고객 자산관리(WM) 총괄 대응 방향 수립",
+            "bullets": [
+                "상담 방향: 고객이 가장 궁금해할 핵심 쟁점을 짚어주는 맞춤형 자산배분 가이드를 마련했습니다.",
+                "성향별 접근: 안정형·중립형·공격형 고객 상황에 맞는 리밸런싱 선택지를 제시합니다.",
+                "팀 분담: 포트폴리오 비중(김유진), 세무·FAQ(남서현), 연금·소비자보호 검수(최만기)를 거쳐 완성도를 높였습니다.",
+            ],
+        },
+        "kimyujin": {
+            "headline": f"'{raw}' 맞춤 고객 투자성향별 추천 포트폴리오 구성안",
+            "bullets": [
+                "안정 추구형: 우량 채권·RP 중심에 일부 배당 자산을 더한 안정적 비중을 설계했습니다.",
+                "중립·성장형: 핵심 수혜 업종 ETF와 우량 자산을 분산 편입하는 구성을 제안합니다.",
+                "실행 가이드: 교체가 필요한 항목과 분할 매수 일정을 알기 쉽게 정리했습니다.",
+            ],
+        },
+        "namseohyun": {
+            "headline": f"'{raw}' 투자 시 절세 방법 및 고객 예상 질문(FAQ) 답변서",
+            "bullets": [
+                "절세 팁: ISA·연금 계좌를 활용해 세후 실질 수익률을 높이는 방법을 정리했습니다.",
+                "예상 질문 3선: 고객 상담 시 자주 나오는 질문과 모범 답변을 작성했습니다.",
+                "안내 사항: 금융소득종합과세 여부 등 개인별 과세 체크포인트를 덧붙였습니다.",
+            ],
+        },
+        "choimangi": {
+            "headline": f"'{raw}' 안내 자료의 금소법 준수 여부 및 투자 유의사항 최종 검수",
+            "bullets": [
+                "연금 계좌 활용: 퇴직연금(IRP/DC) 내에서 안전하게 적용할 수 있는 배분 기준을 점검했습니다.",
+                "표현 검수: '무조건 수익', '원금 보장' 같은 과장·단정적 표현이 없는지 확인했습니다.",
+                "최종 판정: 원금 손실 가능성 고지 및 투자자 유의사항 포함 여부를 확인하여 최종 통과(PASS) 처리했습니다.",
+            ],
+        },
+    }
+    return {
+        "source": "copilot-financial-engine-py",
+        "outputs": _derive_dept_outputs(staff_reports),
+        "staffReports": staff_reports,
+    }
 
-    if is_rate:
-        outputs = {
-            "engineer": f'[Engineer · 정가연] "{raw}" 원문 수치 파싱 완료 · 금리 민감도(Duration Beta) 상위 섹터/종목 JSON 패킷 송출',
-            "ib": "[IB · 김상우] 기준금리 변동에 따른 회사채(DCM) 발행 스프레드 및 기업 할인율(WACC) 민감도 재산출 완료",
-            "trading": "[Trading · 김의재] 국고채·우량 회사채 목표 듀레이션 조정 및 금리 수혜/피해 섹터 MP 비중 리밸런싱(99% VaR 한도 내)",
-            "wholesale": "[Wholesale · 이정무] 연기금·보험사 장기물 수요 및 액티브 운용사 리밸런싱 타깃 기관 세일즈 노트 3선 배포",
-            "pb": "[PB · 이수/김유진/남서현/최만기] 개인·HNWI 고객 성향별(안정/중립/공격) 채권·배당 포트폴리오 리밸런싱 제안서 및 금소법 고지 완비",
-        }
-    elif is_valueup:
-        outputs = {
-            "engineer": f'[Engineer · 정가연] "{raw}" 공시 파싱 · 자사주 소각 반영 EPS/BPS 자동 재계산 패킷 배포',
-            "ib": "[IB · 김상우] 보통주자본비율(CET1) 여력 및 주주환원 확대에 따른 PBR 리레이팅 밸류에이션 메모 작성",
-            "trading": "[Trading · 김의재] 밸류업·고배당 바스켓 비중 확대(+4%p) 및 자사주 매입 수급 구간 분할 편입 전략 수립",
-            "wholesale": "[Wholesale · 이정무] 연기금·배당 패시브 자금 유입 추정 및 기관 브로커리지 세일즈 키포인트 정리",
-            "pb": "[PB · 이수/김유진/남서현/최만기] 인컴·은퇴형 WM 고객 대상 분기배당+밸류업 포트폴리오 제안 및 세무 체크포인트 안내",
-        }
-    elif is_fx:
-        outputs = {
-            "engineer": f'[Engineer · 정가연] "{raw}" 매크로 이상치 감지 · 업종별 환율·금리 민감도(FX Beta) 매트릭스 배포',
-            "ib": "[IB · 김상우] 외화부채 보유 기업 조달 헤지 비용 및 달러 결제 수출기업 영업이익률 민감도 점검",
-            "trading": "[Trading · 김의재] 듀레이션 방어 축소 및 달러 선물·옵션 테일리스크 헤지 가동, 수출 대형주 선별 편입",
-            "wholesale": "[Wholesale · 이정무] 외국인 선물·현물 수급 방어 시나리오 및 기관 FX 헤지 세일즈 브리프 작성",
-            "pb": "[PB · 이수/김유진/남서현/최만기] 환변동성 확대 구간 달러 자산(USD RP·단기채) 비중 점검 및 성향별 방어형 자산배분 가이드",
-        }
-    else:
-        outputs = {
-            "engineer": f'[Engineer · 정가연] "{raw}" DART 공시 원문 수치(계약규모·기간·조건) 정규화 및 밸류체인 팩터 패킷 생성',
-            "ib": "[IB · 김상우] 공시 기업의 매출·영업이익 기여도(OPM)와 1·2차 벤더 CAPEX/자금조달(ECM·DCM) 임팩트 분석",
-            "trading": "[Trading · 김의재] 수혜 섹터 비중 Overweight 조정 및 단기 변동성 대비 선물 베이시스·손절 가드레일 설정",
-            "wholesale": "[Wholesale · 이정무] 외국인·기관 롱온리 자금 수급 유입 시나리오 및 펀드매니저 콜 핵심 포인트 3선 작성",
-            "pb": "[PB · 이수/김유진/남서현/최만기] 고객 투자성향별 핵심주·소부장 ETF 분할 접근 가이드 및 단일종목 편중 위험(금소법) 고지 완비",
-        }
-    return {"source": "copilot-financial-engine-py", "outputs": outputs}
+
+def build_financial_chain_prompt(event_text: str) -> str:
+    roster = ", ".join(f'{sid}({meta["name"]}·{meta["role"]})' for sid, meta in STAFF_META.items())
+    return "\n".join(
+        [
+            f"너는 한국투자증권(KIS) AI 가상오피스의 8인 직원({roster}) 통합 엔진이다.",
+            f'입력된 시장 이벤트: "{event_text}"',
+            "아래 8개 키를 가진 순수 JSON 객체만 출력하라(코드펜스·머리말 금지).",
+            '각 값은 {"headline": "한 줄 핵심 요약(한국어)", "bullets": ["세부 항목1", "세부 항목2", "세부 항목3"]} 형태여야 하며,',
+            "각 직원의 역할 관점에서 작성하고 금소법 금지 표현(무조건·원금보장·100%확실)은 절대 쓰지 않는다.",
+            '{"jeonggayeon":{"headline":"...","bullets":["...","..."]},"kimsangwoo":{"headline":"...","bullets":["...","..."]},'
+            '"kimuijae":{"headline":"...","bullets":["...","..."]},"leejungmoo":{"headline":"...","bullets":["...","..."]},'
+            '"leesoo":{"headline":"...","bullets":["...","..."]},"kimyujin":{"headline":"...","bullets":["...","..."]},'
+            '"namseohyun":{"headline":"...","bullets":["...","..."]},"choimangi":{"headline":"...","bullets":["...","..."]}}',
+        ]
+    )
 
 
 def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> dict:
     fallback = build_structured_fallback(event_text)
     if not use_hermes:
         return fallback
-    prompt = (
-        "너는 한국투자증권(KIS) AI 가상오피스의 5대 본부(Engineer, IB, Trading, Wholesale, PB) 통합 엔진이다.\n"
-        f'입력된 시장 이벤트: "{event_text}"\n'
-        '순수 JSON만 출력하라: {"engineer":"...","ib":"...","trading":"...","wholesale":"...","pb":"..."}'
-    )
+    prompt = build_financial_chain_prompt(event_text)
     try:
-        env = {**os.environ, "HERMES_QUIET": "1"}
+        # Hermes can emit UTF-8 even when Python inherits the Windows cp949
+        # console encoding. Force UTF-8 for the subprocess pipe reader so
+        # non-ASCII responses do not crash the reader thread.
+        env = {**os.environ, "HERMES_QUIET": "1", "PYTHONUTF8": "1"}
         proc = subprocess.run(
             ["hermes", "-p", "engineer", "-z", prompt],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=45,
             env=env,
             check=False,
@@ -89,8 +159,19 @@ def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> di
         match = re.search(r"\{[\s\S]*\}", proc.stdout or "")
         if match:
             parsed = json.loads(match.group(0))
-            if all(k in parsed for k in DEPARTMENTS):
-                return {"source": "hermes-copilot-live", "outputs": parsed}
+            is_valid = all(
+                isinstance(parsed.get(sid), dict)
+                and isinstance(parsed[sid].get("headline"), str)
+                and isinstance(parsed[sid].get("bullets"), list)
+                for sid in STAFF_ORDER
+            )
+            if is_valid:
+                return {
+                    "source": "hermes-copilot-live",
+                    "outputs": _derive_dept_outputs(parsed),
+                    "staffReports": parsed,
+                }
+            print("[hermes-copilot] 8인 직원 키 누락/형식 오류, fallback 사용")
         if proc.returncode != 0 or proc.stderr.strip():
             print(
                 f"[hermes-copilot] hermes 종료코드={proc.returncode}, fallback 사용: {proc.stderr.strip()}"
@@ -107,35 +188,32 @@ def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> di
     return fallback
 
 
-def save_chain_report(task_id: str, event_text: str, outputs: dict) -> str:
+def save_chain_report(task_id: str, event_text: str, staff_reports: dict) -> str:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", task_id or "KIS-LIVE") or "KIS-LIVE"
     report_path = REPORTS_DIR / f"{safe_id}_5대본부_연쇄보고서.md"
     now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+    sections: list[str] = []
+    for i, sid in enumerate(STAFF_ORDER, start=1):
+        meta = STAFF_META[sid]
+        report = staff_reports.get(sid, {"headline": "", "bullets": []})
+        bullets = "\n".join(f"- {b}" for b in report.get("bullets", []))
+        sections.append(f"## {i}. {meta['name']} ({meta['role']})")
+        if report.get("headline"):
+            sections.append(report["headline"])
+        if bullets:
+            sections.append(bullets)
+        sections.append("")
     md = "\n".join(
         [
-            f"# [{safe_id}] KIS 5대 본부 시장 이벤트 연쇄 대응 리포트",
+            f"# [{safe_id}] KIS 증권 오피스 8인 업무 결과 보고서",
             "",
             f"- **발생 이벤트**: {event_text}",
             f"- **작성 시각**: {now_iso}",
-            "- **연쇄 경로**: Engineer(`engineer`) → IB(`ib`) → Trading(`trading`) → Wholesale(`wholesale`) → PB(`pb`) → 금소법 검수(`PASS`)",
+            "- **연쇄 경로**: Engineer → IB → Trading → Wholesale → PB → 금소법 검수(`PASS`)",
             "- **엔진**: GitHub Copilot (Hermes Provider: `copilot`)",
             "",
-            "## 1. Engineer 본부 (`engineer` · 정가연)",
-            outputs["engineer"],
-            "",
-            "## 2. IB 기업금융 본부 (`ib` · 김상우)",
-            outputs["ib"],
-            "",
-            "## 3. Trading 운용 본부 (`trading` · 김의재)",
-            outputs["trading"],
-            "",
-            "## 4. Wholesale 기관영업 본부 (`wholesale` · 이정무)",
-            outputs["wholesale"],
-            "",
-            "## 5. PB 자산관리 본부 (`pb` · 이수·김유진·남서현·최만기)",
-            outputs["pb"],
-            "",
+            *sections,
             "---",
             "> **금융소비자보호법 및 컴플라이언스 고지 (최만기 PB 검수 완료)**: 본 문서는 공개된 공시·금리 데이터를 기반으로 작성된 시뮬레이션·연구용 브리프이며, 실계좌 주문 및 대외 발송 전 반드시 대표/승인권자의 최종 승인이 필요합니다.",
         ]
@@ -266,7 +344,7 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
 
         task_id = str(body.get("taskId") or "KIS-LIVE")
         brief = generate_market_chain_brief(event_text, bool(body.get("useHermes")))
-        report_path = save_chain_report(task_id, event_text, brief["outputs"])
+        report_path = save_chain_report(task_id, event_text, brief["staffReports"])
         self._send_json(
             200,
             {
@@ -274,6 +352,7 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
                 "eventText": event_text,
                 "source": brief["source"],
                 "outputs": brief["outputs"],
+                "staffReports": brief["staffReports"],
                 "reportPath": report_path,
             },
         )
