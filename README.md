@@ -28,13 +28,25 @@
 
 ## 3. 실행 방법
 
-### 방법 A. 서버 없이 바로 열기 (정적 실행)
-`office/index.html` 파일을 브라우저로 바로 열면 2D 오피스와 5대 본부 연쇄 시뮬레이션이 즉시 작동합니다.
-
-### 방법 B. 로컬 허브 서버로 열기 (Copilot 심층 브리프 + 리포트 자동 저장)
+### 방법 A. Python `.venv` 가상환경으로 실행 (권장)
 ```bash
-npm start
+# 1) 최초 1회: .venv 생성 및 패키지 설치 (이미 생성되어 있으면 생략)
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 2) 가상환경 활성화 후 서버 실행 (또는 시작.command 더블클릭)
+source .venv/bin/activate
+python run_office.py
 # 브라우저에서 http://localhost:8795 접속
+
+# 3) 가상환경 pytest 실행
+.venv/bin/pytest
+```
+
+### 방법 B. Node.js 또는 정적 파일로 열기
+```bash
+npm start   # 또는 office/index.html 더블클릭
+npm test
 ```
 - `?live=1` 파라미터(`http://localhost:8795/?live=1`)로 열면 `kanban_status.js`의 Hermes 칸반 상태를 5초마다 읽어 실시간 인계 애니메이션을 표시합니다.
 
