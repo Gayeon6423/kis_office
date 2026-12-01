@@ -13,5 +13,13 @@
 			"path": "../../../../Downloads/100_roles"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"python.defaultInterpreterPath": "${workspaceFolder:kis_office}/.venv/bin/python",
+		"python.terminal.activateEnvironment": true,
+		"python.terminal.activateEnvInCurrentTerminal": true,
+		"terminal.integrated.env.osx": {
+			"VIRTUAL_ENV": "${workspaceFolder:kis_office}/.venv",
+			"PATH": "${workspaceFolder:kis_office}/.venv/bin:${env:PATH}"
+		}
+	}
 }
