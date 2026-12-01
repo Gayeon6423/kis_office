@@ -247,7 +247,7 @@ function buildChars() {
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" draggable="false" />
       <div class="nametag" style="--dept:${DEPT_COLOR[s.dept]}">
         <b>${s.name}</b>
-        <small>${DEPT_LABEL[s.dept]} · ${s.outfit}</small>
+        <small>${DEPT_LABEL[s.dept]}</small>
       </div>`;
     el.addEventListener("click", () => {
       selectStaffForManagement(s.id);
@@ -271,7 +271,7 @@ function renderStaffSelector() {
           <span class="staff-chip__check">${checked ? "✓" : ""}</span>
           <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="" />
           <span class="staff-chip__info">
-            <b>${s.name} <small>(${s.outfit})</small></b>
+            <b>${s.name}</b>
             <small>${s.floor}F · ${DEPT_LABEL[s.dept]}</small>
           </span>
         </button>`;
@@ -875,7 +875,7 @@ function renderAgents() {
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
       <span>
         <strong>${s.name} <small class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</small></strong>
-        <span>${s.outfit} · ${s.role}</span>
+        <span>${s.role}</span>
       </span>
       <b class="state-pill" style="background:${STATE_COLOR[s.state]}">${pcOn ? "💻 PC ON" : STATE_LABEL[s.state]}</b>
     </button>`;
@@ -898,7 +898,7 @@ function renderDetail() {
     <div class="detail-header">
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
       <div>
-        <h3>${s.name} <small>(${s.floor}F ${DEPT_LABEL[s.dept]} · ${s.outfit})</small></h3>
+        <h3>${s.name} <small>(${s.floor}F ${DEPT_LABEL[s.dept]})</small></h3>
         <p>${s.role} · 프로필: <code>${s.dept}</code></p>
       </div>
     </div>

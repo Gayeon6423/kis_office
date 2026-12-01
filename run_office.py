@@ -91,8 +91,19 @@ def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> di
             parsed = json.loads(match.group(0))
             if all(k in parsed for k in DEPARTMENTS):
                 return {"source": "hermes-copilot-live", "outputs": parsed}
-    except Exception:
-        pass
+        if proc.returncode != 0 or proc.stderr.strip():
+            print(
+                f"[hermes-copilot] hermes 종료코드={proc.returncode}, fallback 사용: {proc.stderr.strip()}"
+            )
+        else:
+            detail = (proc.stdout or "").strip()
+            print(
+                f"[hermes-copilot] 유효한 JSON 응답을 받지 못해 fallback 사용: {detail[:300]}"
+            )
+    except subprocess.TimeoutExpired:
+        print("[hermes-copilot] 응답 지연(45s 초과), fallback 사용")
+    except Exception as exc:  # noqa: BLE001 - log and gracefully fall back
+        print(f"[hermes-copilot] 호출 실패, fallback 사용: {exc}")
     return fallback
 
 

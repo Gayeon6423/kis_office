@@ -78,6 +78,7 @@ export async function generateMarketChainBrief({
 
   return new Promise((resolve) => {
     let stdout = "";
+    let stderr = "";
     let settled = false;
     const finish = (val) => {
       if (settled) return;
@@ -89,14 +90,16 @@ export async function generateMarketChainBrief({
     let child;
     try {
       child = spawnImpl("hermes", ["-p", "engineer", "-z", prompt], {
-        stdio: ["ignore", "pipe", "ignore"],
+        stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, HERMES_QUIET: "1" }
       });
-    } catch (_) {
+    } catch (error) {
+      console.error("[hermes-copilot] spawn 실패, fallback 사용:", error.message);
       finish(fallback);
       return;
     }
     const timer = setTimeout(() => {
+      console.error(`[hermes-copilot] 응답 지연(${timeoutMs}ms 초과), fallback 사용`);
       try { child.kill("SIGTERM"); } catch (_) {}
       finish(fallback);
     }, timeoutMs);
@@ -105,8 +108,15 @@ export async function generateMarketChainBrief({
     child.stdout?.on("data", (chunk) => {
       stdout += String(chunk ?? "");
     });
-    child.once("error", () => finish(fallback));
-    child.once("close", () => {
+    child.stderr?.setEncoding?.("utf8");
+    child.stderr?.on("data", (chunk) => {
+      stderr += String(chunk ?? "");
+    });
+    child.once("error", (error) => {
+      console.error("[hermes-copilot] 프로세스 오류, fallback 사용:", error.message);
+      finish(fallback);
+    });
+    child.once("close", (code) => {
       const match = stdout.match(/\{[\s\S]*\}/);
       if (match) {
         try {
@@ -115,8 +125,14 @@ export async function generateMarketChainBrief({
             finish({ source: "hermes-copilot-live", outputs: parsed });
             return;
           }
-        } catch (_) {}
+        } catch (error) {
+          console.error("[hermes-copilot] JSON 파싱 실패, fallback 사용:", error.message);
+        }
       }
+      const detail = stderr.trim() || stdout.trim();
+      console.error(
+        `[hermes-copilot] 유효한 JSON 응답을 받지 못해 fallback 사용 (종료코드=${code})${detail ? `: ${detail.slice(0, 300)}` : ""}`
+      );
       finish(fallback);
     });
   });
