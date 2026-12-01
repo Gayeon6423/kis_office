@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from run_office import DEPARTMENTS, ROOT_DIR, create_server
 
 REQUIRED_SECTIONS = ["## 역할", "## 일하는 순서", "## 금지사항"]
