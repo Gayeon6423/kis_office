@@ -2,7 +2,7 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateMarketChainBrief, STAFF_META, STAFF_ORDER } from "./server/providers/copilotCli.js";
+import { generateStaffReports, generateFinalReport, STAFF_ORDER, STAFF_ROSTER, agentLabel } from "./server/providers/copilotCli.js";
 
 const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -32,29 +32,41 @@ async function readJson(req) {
   return JSON.parse(raw);
 }
 
-async function saveChainReport(taskId, eventText, staffReports) {
+// 통합 업무 보고서를 reports/ 폴더에 Markdown으로 저장한다.
+async function saveFinalReport(taskId, eventText, report, staffIds) {
   await fs.mkdir(reportsDir, { recursive: true });
-  const safeId = String(taskId || `KIS-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
-  const filePath = path.join(reportsDir, `${safeId}_5대본부_연쇄보고서.md`);
-  const sections = STAFF_ORDER.map((id, i) => {
-    const meta = STAFF_META[id];
-    const report = staffReports[id] || { headline: "", bullets: [] };
-    const bullets = (report.bullets || []).map((b) => `- ${b}`).join("\n");
-    return [`## ${i + 1}. ${meta.name} (${meta.role})`, report.headline, bullets].filter(Boolean).join("\n");
-  });
-  const md = [
-    `# [${safeId}] KIS 증권 오피스 8인 업무 결과 보고서`,
+  const safeId = String(taskId || `KIS-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "") || `KIS-${Date.now()}`;
+  const filePath = path.join(reportsDir, `${safeId}_통합업무보고서.md`);
+  const labels = STAFF_ROSTER.filter((s) => staffIds.includes(s.id)).map(agentLabel);
+  const lines = [
+    `# [${safeId}] ${report.title}`,
     "",
-    `- **발생 이벤트**: ${eventText}`,
+    `- **업무 지시**: ${eventText}`,
     `- **작성 시각**: ${new Date().toISOString()}`,
-    `- **연쇄 경로**: Engineer → IB → Trading → Wholesale → PB → 금소법 검수(\`PASS\`)`,
+    `- **작성**: 디지털 (총괄 매니저) — ${labels.length}개 에이전트의 작업 산출물을 종합`,
+    `- **참여 에이전트**: ${labels.join(", ")}`,
     `- **엔진**: GitHub Copilot (Hermes Provider: \`copilot\`)`,
     "",
-    ...sections.flatMap((s) => [s, ""]),
+    "## 요약",
+    report.executiveSummary,
+    ""
+  ];
+  report.sections.forEach((s, i) => {
+    lines.push(`## ${i + 1}. ${s.heading}`);
+    for (const p of s.paragraphs) lines.push("", p);
+    if (s.bullets.length) lines.push("", ...s.bullets.map((b) => `- ${b}`));
+    lines.push("");
+  });
+  if (report.actionItems.length) {
+    lines.push("## 후속 조치", "", "| 담당 | 내용 | 기한 |", "|---|---|---|");
+    for (const a of report.actionItems) lines.push(`| ${a.owner} | ${a.task} | ${a.due} |`);
+    lines.push("");
+  }
+  lines.push(
     "---",
-    "> **금융소비자보호법 및 컴플라이언스 고지 (최만기 PB 검수 완료)**: 본 문서는 공개된 공시·금리 데이터를 기반으로 작성된 시뮬레이션·연구용 브리프이며, 실계좌 주문 및 대외 발송 전 반드시 대표/승인권자의 최종 승인이 필요합니다."
-  ].join("\n");
-  await fs.writeFile(filePath, md, "utf8");
+    "> AI가 작성한 초안이며, 외부 발송이나 사내 시스템(BPM, WINK 등) 등록 전 반드시 대표/승인권자의 최종 승인과 법무지원부 검수가 필요합니다."
+  );
+  await fs.writeFile(filePath, lines.join("\n"), "utf8");
   return filePath;
 }
 
@@ -66,7 +78,7 @@ export async function handleRequest(req, res) {
       sendJson(res, 200, {
         status: "ok",
         provider: "copilot",
-        departments: ["engineer", "pb", "ib", "wholesale", "trading"]
+        departments: STAFF_ORDER
       });
       return;
     }
@@ -93,7 +105,7 @@ export async function handleRequest(req, res) {
         ...(all[staffId] || {}),
         id: staffId,
         name: body.name || all[staffId]?.name || staffId,
-        dept: body.dept || all[staffId]?.dept || "engineer",
+        dept: body.dept || all[staffId]?.dept || staffId,
         role: body.role || all[staffId]?.role || "",
         systemPrompt: body.systemPrompt || ""
       };
@@ -109,17 +121,39 @@ export async function handleRequest(req, res) {
         sendJson(res, 400, { error: "event_required", message: "시장 이벤트를 입력해주세요." });
         return;
       }
-      const brief = await generateMarketChainBrief({
+      const brief = await generateStaffReports({
         eventText,
+        staffIds: body.staffIds,
         useHermes: Boolean(body.useHermes)
       });
-      const reportPath = await saveChainReport(body.taskId, eventText, brief.staffReports);
       sendJson(res, 200, {
         taskId: body.taskId || "KIS-LIVE",
         eventText,
         source: brief.source,
-        outputs: brief.outputs,
-        staffReports: brief.staffReports,
+        staffReports: brief.staffReports
+      });
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/final-report") {
+      const body = await readJson(req);
+      const eventText = String(body.eventText || "").trim();
+      if (!eventText || !body.staffReports || typeof body.staffReports !== "object") {
+        sendJson(res, 400, { error: "input_required", message: "업무 지시와 에이전트 산출물(staffReports)이 필요합니다." });
+        return;
+      }
+      const result = await generateFinalReport({
+        eventText,
+        staffReports: body.staffReports,
+        useHermes: Boolean(body.useHermes)
+      });
+      const staffIds = STAFF_ORDER.filter((id) => body.staffReports[id]);
+      const reportPath = result.report ? await saveFinalReport(body.taskId, eventText, result.report, staffIds) : null;
+      sendJson(res, 200, {
+        taskId: body.taskId || "KIS-LIVE",
+        eventText,
+        source: result.source,
+        report: result.report,
         reportPath
       });
       return;
@@ -145,6 +179,9 @@ async function serveStatic(pathname, res) {
   } else if (pathname === "/index.html") {
     targetPath = path.join(officeDir, "index.html");
   } else if (pathname.startsWith("/characters/")) {
+    targetPath = path.join(rootDir, pathname.slice(1));
+  } else if (/^\/profiles\/[a-z0-9_]+\/SOUL\.md$/i.test(pathname)) {
+    // 대시보드의 '기본값 복원'이 사용하는 에이전트 기본 역할 정의서
     targetPath = path.join(rootDir, pathname.slice(1));
   } else if (pathname === "/kanban_status.js") {
     targetPath = path.join(rootDir, "kanban_status.js");
@@ -183,8 +220,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = createKisOfficeServer();
   server.listen(PORT, "127.0.0.1", () => {
     console.log("==========================================================");
-    console.log(`  KIS AI 가상오피스 (5대 본부 연쇄): http://localhost:${PORT}`);
-    console.log("  본부: AI개발자(aidev) · PB(pb) · IB(ib) · 홀세일(wholesale) · 운용(trading)");
+    console.log(`  KIS AI 가상오피스 (8개 에이전트): http://localhost:${PORT}`);
+    console.log("  에이전트: 디지털 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부");
     console.log("  모델 엔진: GitHub Copilot (Hermes Provider: copilot)");
     console.log("==========================================================");
   });

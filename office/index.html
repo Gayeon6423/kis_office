@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="topbar-brand">
       <p class="eyebrow">KOREA INVESTMENT &amp; SECURITIES · AI VIRTUAL OFFICE</p>
-      <h1>KIS AI 증권 오피스 — Engineer·IB·Trading·Wholesale·PB</h1>
+      <h1>KIS AI 증권 오피스 — 종합금융 AI 에이전트 8인</h1>
     </div>
     <div class="topbar-actions">
       <button id="pauseBtn" type="button" class="primary">일시정지</button>
@@ -22,7 +22,7 @@
     <aside class="panel left">
       <section class="card">
         <div class="card-head">
-          <h2>업무 지시 &amp; 담당 직원 선택</h2>
+          <h2>업무 지시 &amp; 담당 에이전트 선택</h2>
           <span id="selectedAssigneeCount">8명 선택됨</span>
         </div>
 
@@ -30,16 +30,16 @@
         <div class="staff-selector-bar">
           <div class="selector-presets">
             <button type="button" id="selectAllStaffBtn" class="mini-btn">전체 8명</button>
-            <button type="button" id="selectFloor2Btn" class="mini-btn">2F 본부 (4명)</button>
-            <button type="button" id="selectFloor1PbBtn" class="mini-btn">1F PB (4명)</button>
+            <button type="button" id="selectFloor2Btn" class="mini-btn">2F (4명)</button>
+            <button type="button" id="selectFloor1PbBtn" class="mini-btn">1F (4명)</button>
           </div>
-          <div id="staffCheckList" class="staff-check-grid" role="group" aria-label="담당 직원 선택"></div>
+          <div id="staffCheckList" class="staff-check-grid" role="group" aria-label="담당 에이전트 선택"></div>
         </div>
 
         <form id="commandForm">
-          <textarea id="commandInput" rows="3" placeholder="예: 한국은행 기준금리 인하에 따른 채권·배당 투자 전략과 고객 안내문 정리해줘 (위에서 업무를 맡길 직원을 선택하세요)"></textarea>
+          <textarea id="commandInput" rows="3" placeholder="예: 하남 EDC 인프라 PF 신규 딜 접수 — 딜 카드 작성, 1차 스크리닝, 심사 일정 등록까지 진행해줘 (위에서 업무를 맡길 에이전트를 선택하세요)"></textarea>
           <div class="form-actions">
-            <button type="submit" class="primary">선택 직원에게 업무 지시</button>
+            <button type="submit" class="primary">선택 에이전트에게 업무 지시</button>
             <button type="button" id="copilotGenBtn" class="secondary" title="샘플 업무 또는 AI 심층 보고 받기">📋 샘플 업무 지시</button>
           </div>
         </form>
@@ -51,7 +51,7 @@
           <span id="artifactBadge">대기 중</span>
         </div>
         <div id="reportBoard" class="report-board">
-          <p class="empty">위에서 직원을 선택하고 업무를 지시하면, 담당 직원들이 각자 컴퓨터를 켜고 작업한 뒤 이곳에 정리된 업무 보고서를 올립니다.</p>
+          <p class="empty">위에서 에이전트를 선택하고 업무를 지시하면, 담당 에이전트들이 각자 컴퓨터를 켜고 작업한 뒤 이곳에 정리된 업무 보고서를 올립니다.</p>
         </div>
       </section>
 
@@ -76,8 +76,8 @@
           <div id="zoneDebug" class="zone-debug" hidden></div>
         </div>
         <div class="floor-tabs">
-          <span><b>2F</b> 정가연(Engineer) · 김상우(IB) · 김의재(Trading) · 이정무(Wholesale)</span>
-          <span><b>1F PB</b> 이수 · 김유진 · 남서현 · 최만기</span>
+          <span><b>2F</b> 디지털 (총괄 매니저) · IB·PF (딜 소싱 매니저) · 종합금융본부 (투자운용 리드·허브) · 홀세일 (기관 조달·세일즈 매니저)</span>
+          <span><b>1F</b> 리테일(PB) (리테일 조달 매니저) · 심사·리스크관리부 (심사·한도 매니저) · 법무지원부 (법무·컴플라이언스 매니저) · 투자·재무관리부 (사후관리·재무 매니저)</span>
         </div>
       </div>
       <section class="card">
@@ -100,20 +100,20 @@
           </div>
         </div>
         <div id="deliverableBoard" class="deliverable-board">
-          <p class="empty">업무 지시가 완료되면 담당 직원들의 보고를 종합한 <b>최종 업무 결과물</b>을 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>
+          <p class="empty">업무 지시가 완료되면 각 에이전트의 작업 산출물을 자료로 디지털이 하나로 종합한 <b>통합 업무 보고서</b>를 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>
         </div>
       </section>
     </section>
 
     <aside class="panel right">
       <section class="card">
-        <div class="card-head"><h2>AI 직원 8명 현황 &amp; 선택</h2><span>클릭하여 관리</span></div>
+        <div class="card-head"><h2>AI 에이전트 8명 현황 &amp; 선택</h2><span>클릭하여 관리</span></div>
         <div id="agentList" class="agents"></div>
       </section>
 
       <section class="card grow">
         <div class="card-head">
-          <h2>선택 직원 관리 &amp; 시스템 프롬프트</h2>
+          <h2>선택 에이전트 관리 &amp; 시스템 프롬프트</h2>
           <span id="selectedState" class="status-badge">-</span>
         </div>
         <div id="agentDetail" class="detail"></div>
@@ -125,7 +125,7 @@
             <span id="promptSaveStatus" class="prompt-save-status">실시간 반영</span>
           </div>
           <input type="text" id="staffRoleInput" class="role-input" placeholder="직책/역할명 수정" />
-          <textarea id="promptTextarea" rows="7" placeholder="선택한 직원의 시스템 프롬프트(역할, 판단 기준, 보고 형식 등)를 직접 수정하세요."></textarea>
+          <textarea id="promptTextarea" rows="7" placeholder="선택한 에이전트의 시스템 프롬프트(소속, 핵심 책임, 판단 기준 등)를 직접 수정하세요."></textarea>
           <div class="prompt-editor__actions">
             <button type="button" id="savePromptBtn" class="primary">💾 프롬프트 저장</button>
             <button type="button" id="resetPromptBtn" class="secondary">↺ 기본값 복원</button>

@@ -1,28 +1,35 @@
-// Hermes Kanban snapshot -> KIS 5대 금융 본부 오피스 (읽기 전용, 5초 자동 갱신)
+// Hermes Kanban snapshot -> KIS AI 에이전트 8인 오피스 (읽기 전용, 5초 자동 갱신)
 (() => {
   "use strict";
 
   const REFRESH_MS = 5000;
   const SNAPSHOT_URL = "../kanban_status.js";
 
-  // Hermes 프로필명 -> KIS 5대 본부 매핑 (engineer, pb, ib, wholesale, trading)
+  // Hermes 프로필명 -> KIS 에이전트(소속 코드) 매핑. 이전 5대 본부 프로필명도 호환용으로 연결한다.
   const DEPT_BY_ASSIGNEE = {
-    engineer: "engineer",
-    aidev: "engineer",
-    "kis-dev": "engineer",
-    default: "engineer",
-    pb: "pb",
-    wm: "pb",
-    ib: "ib",
+    digital: "digital",
+    engineer: "digital",
+    aidev: "digital",
+    "kis-dev": "digital",
+    default: "digital",
+    ibpf: "ibpf",
+    ib: "ibpf",
+    comprehensive: "comprehensive",
+    trading: "comprehensive",
+    "stock-manager": "comprehensive",
     wholesale: "wholesale",
-    trading: "trading",
-    "stock-manager": "trading",
-    blog: "pb",
     cardnews: "wholesale",
-    shortform: "trading"
+    retail: "retail",
+    pb: "retail",
+    wm: "retail",
+    blog: "retail",
+    risk: "risk",
+    legal: "legal",
+    postmgmt: "postmgmt",
+    shortform: "postmgmt"
   };
 
-  const DEPTS = ["engineer", "pb", "ib", "wholesale", "trading"];
+  const DEPTS = ["digital", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
   const PENDING_STATUSES = new Set([
     "queued", "todo", "triage", "ready", "scheduled", "review", "blocked", "failed"
   ]);
@@ -169,7 +176,7 @@
         .map((task) => ({
           id: task.id,
           title: task.title || "",
-          dept: DEPT_BY_ASSIGNEE[task.assignee] || "engineer",
+          dept: DEPT_BY_ASSIGNEE[task.assignee] || "digital",
           status: boardStatus(task.status),
           result: task.result || ""
         }))

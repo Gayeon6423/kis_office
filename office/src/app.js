@@ -1,23 +1,35 @@
-// KIS AI 가상오피스 — 2층 아늑한 증권사 오피스 & 직원 선택형 구조화 '업무 보고' 시스템
-// 2층(2F): 정가연(Engineer·여·니트), 김상우(IB·남·셔츠), 김의재(Trading·남·니트), 이정무(Wholesale·남·셔츠)
-// 1층(1F PB): 이수(남·정장), 김유진(여·정장), 남서현(여·정장), 최만기(남·정장)
+// KIS AI 가상오피스 — 8개 AI 에이전트 오피스 & 에이전트 선택형 구조화 '업무 보고' · 통합 '업무 결과물' 시스템
+// 2층(2F): 디지털(총괄 매니저) · IB·PF(딜 소싱 매니저) · 종합금융본부(투자운용 리드·허브) · 홀세일(기관 조달·세일즈 매니저)
+// 1층(1F): 리테일(PB)(리테일 조달 매니저) · 심사·리스크관리부(심사·한도 매니저) · 법무지원부(법무·컴플라이언스 매니저) · 투자·재무관리부(사후관리·재무 매니저)
 // 캐릭터는 절대 모니터에 가려지지 않도록 책상 옆 전면(z-index: 10)에 배치되며, 작업 시 옆 책상의 컴퓨터가 켜짐(PC ON).
 
 const DEPT_COLOR = {
-  engineer:  "#3b6ea5",
-  ib:        "#2b7a78",
-  trading:   "#6c4fb0",
-  wholesale: "#d95d4e",
-  pb:        "#2e6b4f"
+  digital:       "#3b6ea5",
+  ibpf:          "#2b7a78",
+  comprehensive: "#6c4fb0",
+  wholesale:     "#d95d4e",
+  retail:        "#2e6b4f",
+  risk:          "#b7791f",
+  legal:         "#8b3a62",
+  postmgmt:      "#475569"
 };
 
+// 소속(부서)명 — 에이전트 id와 같은 코드를 사용한다.
 const DEPT_LABEL = {
-  engineer:  "Engineer",
-  ib:        "IB",
-  trading:   "Trading",
-  wholesale: "Wholesale",
-  pb:        "PB"
+  digital:       "디지털",
+  ibpf:          "IB·PF",
+  comprehensive: "종합금융본부",
+  wholesale:     "홀세일",
+  retail:        "리테일(PB)",
+  risk:          "심사·리스크관리부",
+  legal:         "법무지원부",
+  postmgmt:      "투자·재무관리부"
 };
+
+// 화면에 표시하는 에이전트 이름: "디지털 (총괄 매니저)"
+function agentName(s) {
+  return `${s.name} (${s.role})`;
+}
 
 const STATE_LABEL = {
   idle:    "대기",
@@ -44,42 +56,43 @@ const FLOOR_Y = { 1: 88.5, 2: 43.0 };
 const STAIR_X = 84;
 
 const ZONES = {
-  // 2F 부서별 4석 (파티션으로 구분된 4개 방 중심)
-  eng_desk:       { x: 14, floor: 2, label: "2F Engineer실 (정가연)", dept: "engineer",  screenTag: "DATA·QUANT" },
-  ib_desk:        { x: 33, floor: 2, label: "2F IB실 (김상우)",       dept: "ib",        screenTag: "IB·VALUATION" },
-  trading_desk:   { x: 52, floor: 2, label: "2F Trading실 (김의재)",  dept: "trading",   screenTag: "FICC·EQUITY" },
-  wholesale_desk: { x: 71, floor: 2, label: "2F Wholesale실 (이정무)",dept: "wholesale", screenTag: "INST FLOW" },
+  // 2F 4석 (파티션으로 구분된 4개 방 중심)
+  digital_desk:       { x: 14, floor: 2, label: "2F 디지털 (총괄 매니저)",             dept: "digital",       screenTag: "PMO·DASH" },
+  ibpf_desk:          { x: 33, floor: 2, label: "2F IB·PF (딜 소싱 매니저)",          dept: "ibpf",          screenTag: "DEAL CARD" },
+  comprehensive_desk: { x: 52, floor: 2, label: "2F 종합금융본부 (투자운용 리드·허브)",  dept: "comprehensive", screenTag: "HUB·ALLOC" },
+  wholesale_desk:     { x: 71, floor: 2, label: "2F 홀세일 (기관 조달·세일즈)",         dept: "wholesale",     screenTag: "SELL-DOWN" },
 
-  // 1F PB 라운지 4석 (우드 파티션으로 구분된 4개 부스 중심)
-  pb_desk_1:      { x: 14, floor: 1, label: "1F PB 1석 (이수)",       dept: "pb",        screenTag: "PB 총괄" },
-  pb_desk_2:      { x: 33, floor: 1, label: "1F PB 2석 (김유진)",     dept: "pb",        screenTag: "WM 포트폴리오" },
-  pb_desk_3:      { x: 52, floor: 1, label: "1F PB 3석 (남서현)",     dept: "pb",        screenTag: "절세·인컴" },
-  pb_desk_4:      { x: 71, floor: 1, label: "1F PB 4석 (최만기)",     dept: "pb",        screenTag: "연금·금소법" }
+  // 1F 4석 (우드 파티션으로 구분된 4개 부스 중심)
+  retail_desk:        { x: 14, floor: 1, label: "1F 리테일(PB) (조달 매니저)",          dept: "retail",        screenTag: "IMA·어음" },
+  risk_desk:          { x: 33, floor: 1, label: "1F 심사·리스크관리부 (심사·한도)",     dept: "risk",          screenTag: "NCR·한도" },
+  legal_desk:         { x: 52, floor: 1, label: "1F 법무지원부 (법무·컴플라이언스)",     dept: "legal",         screenTag: "계약·준법" },
+  postmgmt_desk:      { x: 71, floor: 1, label: "1F 투자·재무관리부 (사후관리·재무)",    dept: "postmgmt",      screenTag: "사후관리" }
 };
 
-const DEFAULT_PROMPTS = {
-  jeonggayeon: "# 정가연 (Engineer · 2F AI·데이터 엔지니어)\n- 복장/캐릭터: 여자 · 니트\n- 핵심 역할: 공시·금리·시장 데이터를 수집하고 검증해 다른 부서 직원들이 이해하기 쉬운 기초 자료로 정리한다.\n- 보고 원칙: 어려운 전문용어 나열 대신 [확인한 데이터 / 핵심 수치 변화 / 다음 전달 사항] 3가지로 명확히 보고한다.",
-  kimsangwoo: "# 김상우 (IB · 2F 기업금융 분석 리드)\n- 복장/캐릭터: 남자 · 셔츠\n- 핵심 역할: 기업 공시(수주·실적·자사주)와 금리 변화가 기업 실적과 적정 기업가치에 미치는 영향을 분석한다.\n- 보고 원칙: 긍정적 요인과 함께 주의해야 할 리스크 요인을 균형 있게 정리해 보고한다.",
-  kimuijae: "# 김의재 (Trading · 2F 자산운용 리드)\n- 복장/캐릭터: 남자 · 니트\n- 핵심 역할: 시장 상황에 맞춰 채권·주식·현금성 자산의 추천 비중과 분할 매수·리스크 관리 기준을 수립한다.\n- 보고 원칙: 구체적인 비중 조정 방향과 변동성 방어 기준을 알기 쉽게 정리해 보고한다.",
-  leejungmoo: "# 이정무 (Wholesale · 2F 기관영업 리드)\n- 복장/캐릭터: 남자 · 셔츠\n- 핵심 역할: 연기금·보험사·자산운용사·외국인 투자자의 자금 흐름을 분석하고 기관 영업 포인트를 정리한다.\n- 보고 원칙: 큰손 자금이 어디로 이동하는지와 핵심 이유 3가지를 명쾌하게 보고한다.",
-  leesoo: "# 이수 (PB · 1F 자산관리 수석 총괄)\n- 복장/캐릭터: 남자 · 정장\n- 핵심 역할: 2층 부서의 분석을 종합해 개인·고액자산가 고객을 위한 자산배분 총괄 방향을 수립한다.\n- 보고 원칙: 고객의 눈높이에서 왜 지금 포트폴리오 점검이 필요한지 친절하고 정돈된 문장으로 보고한다.",
-  kimyujin: "# 김유진 (PB · 1F WM 포트폴리오 플래너)\n- 복장/캐릭터: 여자 · 정장\n- 핵심 역할: 고객 투자성향(안정형·중립형·공격형)에 맞춘 상품 구성과 권장 비중표를 설계한다.\n- 보고 원칙: 성향별 추천 비중과 분할 편입 방법을 누구나 이해할 수 있게 표와 항목으로 보고한다.",
-  namseohyun: "# 남서현 (PB · 1F 절세·인컴 컨설턴트)\n- 복장/캐릭터: 여자 · 정장\n- 핵심 역할: 채권·배당·ETF 투자 시 세금을 아끼는 방법(절세채권, ISA, 종합과세 관리)과 고객 단골 질문(FAQ)을 정리한다.\n- 보고 원칙: 세후 실질 수익률을 높이는 팁과 상담 Q&A를 알기 쉽게 보고한다.",
-  choimangi: "# 최만기 (PB · 1F 연금·금소법 검수 담당)\n- 복장/캐릭터: 남자 · 정장\n- 핵심 역할: 퇴직연금(IRP/DC) 활용법을 안내하고, 전체 보고서에 과장·단정 표현('무조건 수익', '원금 보장')이 없는지 최종 검수한다.\n- 보고 원칙: 금융소비자보호법 준수 여부와 필수 투자 유의사항을 명확히 점검해 보고한다."
-};
+// 에이전트 기본 역할 정의서(SOUL.md)는 서버(/profiles/<id>/SOUL.md)에서 불러온다. '기본값 복원'에서 사용.
+const DEFAULT_PROMPTS = {};
+
+async function fetchDefaultPrompt(id) {
+  if (DEFAULT_PROMPTS[id]) return DEFAULT_PROMPTS[id];
+  try {
+    const res = await fetch(`/profiles/${id}/SOUL.md`);
+    if (res.ok) DEFAULT_PROMPTS[id] = (await res.text()).trim();
+  } catch (_) {}
+  return DEFAULT_PROMPTS[id] || "";
+}
 
 const STAFF = [
   // 2F (4명)
-  { id: "jeonggayeon", no: "01", name: "정가연", outfit: "여자·니트", role: "Engineer · 데이터/퀀트", dept: "engineer",  floor: 2, home: "eng_desk",       isLead: true },
-  { id: "kimsangwoo",  no: "02", name: "김상우", outfit: "남자·셔츠", role: "IB · 기업금융 분석",     dept: "ib",        floor: 2, home: "ib_desk",        isLead: true },
-  { id: "kimuijae",    no: "03", name: "김의재", outfit: "남자·니트", role: "Trading · 자산운용",     dept: "trading",   floor: 2, home: "trading_desk",   isLead: true },
-  { id: "leejungmoo",  no: "04", name: "이정무", outfit: "남자·셔츠", role: "Wholesale · 기관영업",   dept: "wholesale", floor: 2, home: "wholesale_desk", isLead: true },
+  { id: "digital",       no: "01", name: "디지털",           role: "총괄 매니저",              affil: "디지털 (AI 오피스 운영·PMO)",                                               dept: "digital",       floor: 2, home: "digital_desk",       isLead: true },
+  { id: "ibpf",          no: "02", name: "IB·PF",           role: "딜 소싱 매니저",            affil: "IB그룹 + 부동산금융(PF)그룹 + 글로벌사업부 기능 흡수",                         dept: "ibpf",          floor: 2, home: "ibpf_desk",          isLead: true },
+  { id: "comprehensive", no: "03", name: "종합금융본부",      role: "투자운용 리드 · 허브",       affil: "종합금융본부 (기업금융운용부·글로벌투자운용부·대체투자운용부·자산분석투자부·IMA투자부)", dept: "comprehensive", floor: 2, home: "comprehensive_desk", isLead: true },
+  { id: "wholesale",     no: "04", name: "홀세일",           role: "기관 조달·세일즈 매니저",     affil: "홀세일 (법인·기관 영업)",                                                    dept: "wholesale",     floor: 2, home: "wholesale_desk",     isLead: true },
 
-  // 1F PB (4명)
-  { id: "leesoo",      no: "05", name: "이수",   outfit: "남자·정장", role: "PB · 자산관리 총괄",     dept: "pb",        floor: 1, home: "pb_desk_1",      isLead: true },
-  { id: "kimyujin",    no: "06", name: "김유진", outfit: "여자·정장", role: "PB · 포트폴리오 설계",   dept: "pb",        floor: 1, home: "pb_desk_2",      isLead: false },
-  { id: "namseohyun",  no: "07", name: "남서현", outfit: "여자·정장", role: "PB · 절세·인컴 자문",    dept: "pb",        floor: 1, home: "pb_desk_3",      isLead: false },
-  { id: "choimangi",   no: "08", name: "최만기", outfit: "남자·정장", role: "PB · 연금·금소법 검수",  dept: "pb",        floor: 1, home: "pb_desk_4",      isLead: false }
+  // 1F (4명)
+  { id: "retail",        no: "05", name: "리테일(PB)",       role: "리테일 조달 매니저",         affil: "리테일 (PB·WM)",                                                           dept: "retail",        floor: 1, home: "retail_desk",        isLead: true },
+  { id: "risk",          no: "06", name: "심사·리스크관리부",  role: "심사·한도 매니저",          affil: "심사부/글로벌심사부 + 리스크관리부",                                           dept: "risk",          floor: 1, home: "risk_desk",          isLead: true },
+  { id: "legal",         no: "07", name: "법무지원부",        role: "법무·컴플라이언스 매니저",    affil: "법무지원부/해외법무지원부 + 준법감시",                                         dept: "legal",         floor: 1, home: "legal_desk",         isLead: true },
+  { id: "postmgmt",      no: "08", name: "투자·재무관리부",    role: "사후관리·재무 매니저",       affil: "투자관리부 + 재무관리부 + 결제업무부",                                         dept: "postmgmt",      floor: 1, home: "postmgmt_desk",      isLead: true }
 ];
 
 const SEARCH_PARAMS = new URLSearchParams(location.search);
@@ -189,7 +202,7 @@ let deliverables = []; // 완료된 업무별 종합 '업무 결과물' 목록 (
 let selectedDeliverableId = null;
 let activeTaskTitle = "";
 let running = true;
-let selectedId = "jeonggayeon";
+let selectedId = "digital";
 let lastTime = performance.now();
 
 // 귀여운 플랫 벡터 SVG 캐릭터 경로 (어느 경로에서 열어도 깨지지 않도록 다단계 폴백)
@@ -257,7 +270,7 @@ function buildChars() {
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" draggable="false" />
       <div class="nametag" style="--dept:${DEPT_COLOR[s.dept]}">
         <b>${s.name}</b>
-        <small>${DEPT_LABEL[s.dept]}</small>
+        <small>${s.role}</small>
       </div>`;
     el.addEventListener("click", () => {
       selectStaffForManagement(s.id);
@@ -282,7 +295,7 @@ function renderStaffSelector() {
           <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="" />
           <span class="staff-chip__info">
             <b>${s.name}</b>
-            <small>${s.floor}F · ${DEPT_LABEL[s.dept]}</small>
+            <small>${s.floor}F · ${s.role}</small>
           </span>
         </button>`;
     })
@@ -402,7 +415,7 @@ function renderReportBoard() {
   }
 
   if (!submittedReports.length) {
-    els.reportBoard.innerHTML = `<p class="empty">위에서 직원을 선택하고 업무를 지시하면, 담당 직원들이 컴퓨터를 켜고 작업한 뒤 이해하기 쉽게 정리된 <b>업무 보고</b>를 올립니다.</p>`;
+    els.reportBoard.innerHTML = `<p class="empty">위에서 에이전트를 선택하고 업무를 지시하면, 담당 에이전트들이 컴퓨터를 켜고 작업한 뒤 이해하기 쉽게 정리된 <b>업무 보고</b>를 올립니다.</p>`;
     return;
   }
 
@@ -411,7 +424,7 @@ function renderReportBoard() {
       const s = byId[item.staffId] || staff[0];
       const isWorking = item.status === "working";
       const bulletsHtml = (item.bullets || [])
-        .map((b) => `<li>${b}</li>`)
+        .map((b) => `<li>${escapeHtml(b)}</li>`)
         .join("");
       const aiBadge = item.isAiGenerated ? `<span class="ai-badge" title="GitHub Copilot이 생성한 보고입니다">🤖 Copilot</span>` : "";
 
@@ -420,12 +433,12 @@ function renderReportBoard() {
           <header class="report-card__head">
             <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
             <div class="report-card__who">
-              <strong>${s.name} <span class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</span>${aiBadge}</strong>
-              <small>${s.role}</small>
+              <strong>${agentName(s)} <span class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F</span>${aiBadge}</strong>
+              <small>${s.affil}</small>
             </div>
             <span class="report-card__status">${isWorking ? "💻 작성 중..." : "✓ 보고 완료"}</span>
           </header>
-          <p class="report-card__headline">${item.headline}</p>
+          <p class="report-card__headline">${escapeHtml(item.headline)}</p>
           ${isWorking ? `<p class="report-card__working-note">현재 자리에서 컴퓨터를 켜고 세부 항목을 정리하고 있습니다...</p>` : `<ul class="report-card__bullets">${bulletsHtml}</ul>`}
         </article>
       `;
@@ -444,36 +457,35 @@ function escapeHtml(str) {
   }[c]));
 }
 
+// 에이전트 산출물은 '근거 자료(sources)'로만 보관하고, 사용자에게 보이는 결과물은 하나의 통합 보고서(report)다.
 function buildDeliverableFromTask(task) {
   const order =
     Array.isArray(task.selectedStaffIds) && task.selectedStaffIds.length
       ? task.selectedStaffIds
-      : CANONICAL_STAFF_ORDER;
-  const participants = order
+      : window.KIS_EVENTS.CANONICAL_STAFF_ORDER;
+  const sources = order
     .map((id) => submittedReports.find((r) => r.staffId === id && r.status === "done"))
     .filter(Boolean)
-    .map((r) => {
-      const s = byId[r.staffId] || {};
-      return {
-        staffId: r.staffId,
-        name: s.name || r.staffId,
-        dept: s.dept || "",
-        role: s.role || "",
-        floor: s.floor || "",
-        headline: r.headline,
-        bullets: (r.bullets || []).slice(),
-        isAiGenerated: Boolean(r.isAiGenerated)
-      };
-    });
+    .map((r) => ({ staffId: r.staffId, headline: r.headline, bullets: (r.bullets || []).slice() }));
 
-  return {
+  const deliverable = {
     id: task.id,
     title: task.title || task.instruction,
     instruction: task.instruction,
-    participants,
-    isAiGenerated: Boolean(task.isAiGenerated),
+    sources,
+    participantLabels: sources.map((r) => agentName(byId[r.staffId] || { name: r.staffId, role: "" })),
+    report: null,
+    reportSource: task.finalReportPromise ? "pending" : "fallback",
     generatedAt: new Date()
   };
+  if (!task.finalReportPromise) deliverable.report = composeLocalReport(deliverable);
+  return deliverable;
+}
+
+// Copilot 통합 보고서를 받지 못했을 때, 에이전트 산출물을 주제별로 재구성해 하나의 보고서로 만든다.
+function composeLocalReport(d) {
+  const reports = Object.fromEntries(d.sources.map((r) => [r.staffId, r]));
+  return window.KIS_EVENTS.composeFinalReport({ title: d.title, reports });
 }
 
 function getSelectedDeliverable() {
@@ -481,34 +493,75 @@ function getSelectedDeliverable() {
   return deliverables.find((d) => d.id === selectedDeliverableId) || deliverables[0];
 }
 
+function deliverableNotice(d) {
+  const n = d.sources.length;
+  return d.reportSource === "ai"
+    ? `※ GitHub Copilot(디지털)이 ${n}개 에이전트의 작업 산출물을 종합해 작성한 초안입니다. 대표 승인 전에는 외부 발송이나 사내 시스템(BPM, WINK 등) 등록을 하지 않으며, 법무지원부 검수가 필요합니다.`
+    : `※ AI 응답을 받지 못해 ${n}개 에이전트의 작업 산출물을 주제별로 재구성한 템플릿 초안입니다. 대표 승인 전에는 외부 발송이나 사내 시스템 등록을 하지 않습니다.`;
+}
+
 function buildDeliverablePlainText(d) {
-  const lines = [`[${d.id}] ${d.title}`, `업무 지시: ${d.instruction}`, `작성 시각: ${d.generatedAt.toLocaleString("ko-KR")}`, ""];
-  d.participants.forEach((p) => {
-    lines.push(`■ ${p.name} (${p.floor}F ${DEPT_LABEL[p.dept] || ""})`);
-    lines.push(p.headline);
-    p.bullets.forEach((b) => lines.push(`- ${b}`));
+  const r = d.report;
+  const lines = [
+    `[${d.id}] ${r.title}`,
+    "",
+    `업무 지시: ${d.instruction}`,
+    `작성: 디지털 (총괄 매니저) · ${d.generatedAt.toLocaleString("ko-KR")}`,
+    `참여 에이전트: ${d.participantLabels.join(", ")}`,
+    "",
+    "[요약]",
+    r.executiveSummary,
+    ""
+  ];
+  r.sections.forEach((s, i) => {
+    lines.push(`${i + 1}. ${s.heading}`);
+    s.paragraphs.forEach((p) => lines.push(p));
+    s.bullets.forEach((b) => lines.push(`- ${b}`));
     lines.push("");
   });
-  lines.push("※ 본 결과물은 시뮬레이션 보고서이며, 실제 활용 전 담당자 최종 검수가 필요합니다.");
+  if (r.actionItems.length) {
+    lines.push("[후속 조치]");
+    r.actionItems.forEach((a) => lines.push(`- ${a.owner}: ${a.task}${a.due ? ` (기한: ${a.due})` : ""}`));
+    lines.push("");
+  }
+  lines.push(deliverableNotice(d));
   return lines.join("\n");
 }
 
 function buildDeliverableBodyMarkup(d) {
+  const r = d.report;
+  const cell = "border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;";
+  const actionTable = r.actionItems.length
+    ? `<h2>후속 조치</h2>
+    <table style="border-collapse:collapse;width:100%;font-size:13px;">
+      <tr style="background:#f1f5f9;"><th style="${cell}">담당</th><th style="${cell}">내용</th><th style="${cell}">기한</th></tr>
+      ${r.actionItems
+        .map(
+          (a) =>
+            `<tr><td style="${cell}">${escapeHtml(a.owner)}</td><td style="${cell}">${escapeHtml(a.task)}</td><td style="${cell}">${escapeHtml(a.due)}</td></tr>`
+        )
+        .join("")}
+    </table>`
+    : "";
   return `
-    <h1>[${escapeHtml(d.id)}] ${escapeHtml(d.title)}</h1>
+    <h1>[${escapeHtml(d.id)}] ${escapeHtml(r.title)}</h1>
     <p><b>업무 지시:</b> ${escapeHtml(d.instruction)}</p>
-    <p><b>작성 시각:</b> ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</p>
+    <p><b>작성:</b> 디지털 (총괄 매니저) · ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</p>
+    <p><b>참여 에이전트:</b> ${escapeHtml(d.participantLabels.join(", "))}</p>
     <hr />
-    ${d.participants
+    <h2>요약</h2>
+    <p style="background:#f1f5f9;padding:10px 12px;">${escapeHtml(r.executiveSummary)}</p>
+    ${r.sections
       .map(
-        (p) => `
-      <h3>${escapeHtml(p.name)} (${escapeHtml(String(p.floor))}F ${escapeHtml(DEPT_LABEL[p.dept] || "")})</h3>
-      <p style="font-weight:bold;">${escapeHtml(p.headline)}</p>
-      <ul>${p.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+        (s, i) => `
+    <h2>${i + 1}. ${escapeHtml(s.heading)}</h2>
+    ${s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
+    ${s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>` : ""}`
       )
       .join("")}
+    ${actionTable}
     <hr />
-    <p style="color:#64748b;font-size:12px;">※ 본 결과물은 시뮬레이션 보고서이며, 실제 활용 전 담당자 최종 검수가 필요합니다.</p>
+    <p style="color:#64748b;font-size:12px;">${escapeHtml(deliverableNotice(d))}</p>
   `;
 }
 
@@ -517,11 +570,11 @@ function buildDeliverableHtmlDocument(d) {
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
-<title>${escapeHtml(d.id)}_업무결과물</title>
+<title>${escapeHtml(d.id)}_통합업무보고서</title>
 <style>
   body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; padding: 24px; color:#1f2937; line-height:1.6; }
   h1 { font-size: 20px; margin-bottom: 6px; }
-  h3 { font-size: 15px; margin-top: 18px; color:#1f3a5f; }
+  h2 { font-size: 16px; margin-top: 22px; color:#1f3a5f; }
   ul { padding-left: 20px; }
   li { margin-bottom: 4px; }
   hr { border: none; border-top: 1px solid #dcd6cc; margin: 16px 0; }
@@ -548,42 +601,67 @@ function renderDeliverableBoard() {
   const d = getSelectedDeliverable();
 
   if (els.deliverableBadge) {
-    els.deliverableBadge.textContent = deliverables.length ? `완료 ${deliverables.length}건` : "대기 중";
+    els.deliverableBadge.textContent = !deliverables.length
+      ? "대기 중"
+      : deliverables.some((x) => x.reportSource === "pending")
+      ? "통합 보고서 작성 중..."
+      : `완료 ${deliverables.length}건`;
   }
   if (els.deliverableSelect) {
     els.deliverableSelect.hidden = deliverables.length === 0;
     els.deliverableSelect.innerHTML = deliverables
-      .map((item, i) => `<option value="${item.id}">${i === 0 ? "최신 · " : ""}${item.id} · ${item.title}</option>`)
+      .map((item, i) => `<option value="${escapeHtml(item.id)}">${i === 0 ? "최신 · " : ""}${escapeHtml(item.id)} · ${escapeHtml(item.report ? item.report.title : item.title)}</option>`)
       .join("");
     if (d) els.deliverableSelect.value = d.id;
   }
+  const ready = Boolean(d && d.report);
   [els.copyDeliverableBtn, els.downloadWordBtn, els.downloadPdfBtn, els.downloadHtmlBtn].forEach((btn) => {
-    if (btn) btn.disabled = !d;
+    if (btn) btn.disabled = !ready;
   });
 
   if (!d) {
-    els.deliverableBoard.innerHTML = `<p class="empty">업무 지시가 완료되면 담당 직원들의 보고를 종합한 <b>최종 업무 결과물</b>을 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>`;
+    els.deliverableBoard.innerHTML = `<p class="empty">업무 지시가 완료되면 각 에이전트의 작업 산출물을 자료로 디지털이 하나로 종합한 <b>통합 업무 보고서</b>를 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>`;
+    return;
+  }
+  if (!d.report) {
+    els.deliverableBoard.innerHTML = `<p class="empty deliverable-pending">📝 디지털 (총괄 매니저)이 ${d.sources.length}개 에이전트의 작업 산출물을 종합해 <b>통합 업무 보고서</b>를 작성하고 있습니다. 잠시만 기다려 주세요...</p>`;
     return;
   }
 
+  const r = d.report;
+  const aiBadge = d.reportSource === "ai" ? `<span class="ai-badge" title="GitHub Copilot이 작성한 통합 보고서입니다">🤖 Copilot 작성</span>` : "";
+  const actionTable = r.actionItems.length
+    ? `<section class="deliverable-doc__section">
+        <h4>후속 조치</h4>
+        <table class="deliverable-table">
+          <thead><tr><th>담당</th><th>내용</th><th>기한</th></tr></thead>
+          <tbody>${r.actionItems
+            .map((a) => `<tr><td>${escapeHtml(a.owner)}</td><td>${escapeHtml(a.task)}</td><td>${escapeHtml(a.due)}</td></tr>`)
+            .join("")}</tbody>
+        </table>
+      </section>`
+    : "";
   els.deliverableBoard.innerHTML = `
     <div class="deliverable-doc">
       <header class="deliverable-doc__head">
-        <h3>[${d.id}] ${d.title} ${d.isAiGenerated ? `<span class="ai-badge" title="GitHub Copilot이 생성한 결과물입니다">🤖 Copilot 생성</span>` : ""}</h3>
-        <small>업무 지시: ${d.instruction}</small>
-        <small>작성 시각: ${d.generatedAt.toLocaleString("ko-KR")}</small>
+        <h3>[${escapeHtml(d.id)}] ${escapeHtml(r.title)} ${aiBadge}</h3>
+        <small>업무 지시: ${escapeHtml(d.instruction)}</small>
+        <small>작성: 디지털 (총괄 매니저) · ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</small>
+        <small>참여 에이전트 ${d.sources.length}명: ${escapeHtml(d.participantLabels.join(", "))}</small>
       </header>
-      ${d.participants
+      <p class="deliverable-doc__summary">${escapeHtml(r.executiveSummary)}</p>
+      ${r.sections
         .map(
-          (p) => `
-        <section class="deliverable-doc__item" style="--dept:${DEPT_COLOR[p.dept] || "#8b95a7"}">
-          <h4>${p.name} <span class="dept-tag" style="background:${DEPT_COLOR[p.dept] || "#8b95a7"}">${p.floor}F ${DEPT_LABEL[p.dept] || ""}</span></h4>
-          <p class="deliverable-doc__headline">${p.headline}</p>
-          <ul>${p.bullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+          (s, i) => `
+        <section class="deliverable-doc__section">
+          <h4>${i + 1}. ${escapeHtml(s.heading)}</h4>
+          ${s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
+          ${s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>` : ""}
         </section>`
         )
         .join("")}
-      <p class="deliverable-doc__footer">※ 본 결과물은 ${d.isAiGenerated ? "GitHub Copilot이 생성한 AI 브리프이며" : "시뮬레이션 보고서이며"}, 실제 활용 전 담당자 최종 검수가 필요합니다.</p>
+      ${actionTable}
+      <p class="deliverable-doc__footer">${escapeHtml(deliverableNotice(d))}</p>
     </div>
   `;
 }
@@ -616,11 +694,29 @@ function advance(task, now) {
     task.status = "done";
     log("전체 업무 보고 완료", `${task.id} · ${task.result}`, "success");
     const deliverable = buildDeliverableFromTask(task);
-    if (deliverable.participants.length) {
+    if (deliverable.sources.length) {
       deliverables.unshift(deliverable);
       deliverables = deliverables.slice(0, 20);
       selectedDeliverableId = deliverable.id;
-      log("업무 결과물 생성", `${deliverable.id} · "${deliverable.title}" 종합 보고서가 완성되었습니다.`, "success");
+      log(
+        "업무 결과물 작성",
+        deliverable.reportSource === "pending"
+          ? `${deliverable.id} · 디지털이 ${deliverable.sources.length}개 에이전트의 산출물을 종합해 통합 보고서를 작성 중입니다.`
+          : `${deliverable.id} · "${deliverable.title}" 통합 보고서가 정리되었습니다.`,
+        "info"
+      );
+      if (task.finalReportPromise) {
+        task.finalReportPromise.then((report) => {
+          deliverable.report = report || composeLocalReport(deliverable);
+          deliverable.reportSource = report ? "ai" : "fallback";
+          log(
+            "통합 보고서 완성",
+            `${deliverable.id} · ${report ? "GitHub Copilot이" : "템플릿으로"} 통합 업무 보고서를 완성했습니다. '업무 결과물'에서 확인하세요.`,
+            "success"
+          );
+          renderDom();
+        });
+      }
     }
     tasks = tasks.filter((t) => t !== task);
     renderDom();
@@ -658,7 +754,7 @@ function advance(task, now) {
 
   walkTo(s, step.zoneId);
   log(
-    `[${s.floor}F ${DEPT_LABEL[s.dept]}] ${s.name}`,
+    `[${s.floor}F] ${agentName(s)}`,
     `${ZONES[step.zoneId].label} · ${step.message}`,
     "info"
   );
@@ -712,7 +808,7 @@ function onStepDone(s, now) {
       task.completedDepts.push(s.dept);
     }
     log(
-      `${s.name} (${DEPT_LABEL[s.dept]}) 업무 보고 완료`,
+      `${agentName(s)} 업무 보고 완료`,
       step.report.headline,
       "success"
     );
@@ -800,7 +896,7 @@ function finishLiveHandoff() {
 function runNextLiveHandoff() {
   if (liveHandoffRunning || !liveHandoffQueue.length) return;
   const payload = liveHandoffQueue.shift();
-  const manager = byId.jeonggayeon;
+  const manager = byId.digital;
   const worker = byId[payload.workerId];
   if (!manager || !worker) {
     runNextLiveHandoff();
@@ -810,7 +906,7 @@ function runNextLiveHandoff() {
   liveHandoffRunning = true;
   const managerBefore = captureLiveState(manager);
   const workerBefore = captureLiveState(worker);
-  const managerInstruction = `${worker.name}님, ${payload.title} 업무 부탁드려요!`;
+  const managerInstruction = `${worker.name}, ${payload.title} 업무 부탁드려요!`;
 
   if (worker.id === manager.id) {
     restoreLiveState(manager, {
@@ -831,7 +927,7 @@ function runNextLiveHandoff() {
         {
           zoneId: manager.home,
           state: "idle",
-          message: "2F Engineer석 복귀",
+          message: "2F 디지털 자리 복귀",
           bubble: false,
           durationMs: 200
         },
@@ -1009,7 +1105,7 @@ function selectStaffForManagement(staffId) {
   const s = byId[selectedId] || staff[0];
   if (els.staffRoleInput) els.staffRoleInput.value = s.role;
   if (els.promptTextarea) els.promptTextarea.value = s.systemPrompt || "";
-  if (els.promptSaveStatus) els.promptSaveStatus.textContent = `${s.name} (${DEPT_LABEL[s.dept]}) 선택됨`;
+  if (els.promptSaveStatus) els.promptSaveStatus.textContent = `${agentName(s)} 선택됨`;
   renderDom();
 }
 
@@ -1051,8 +1147,8 @@ function renderAgents() {
     <button class="agent-card ${s.id === selectedId ? "active" : ""}" data-staff="${s.id}" style="--dept:${DEPT_COLOR[s.dept]}" type="button">
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
       <span>
-        <strong>${s.name} <small class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F ${DEPT_LABEL[s.dept]}</small></strong>
-        <span>${s.role}</span>
+        <strong>${agentName(s)} <small class="dept-tag" style="background:${DEPT_COLOR[s.dept]}">${s.floor}F</small></strong>
+        <span>${s.affil}</span>
       </span>
       <b class="state-pill" style="background:${STATE_COLOR[s.state]}">${pcOn ? "💻 PC ON" : STATE_LABEL[s.state]}</b>
     </button>`;
@@ -1075,8 +1171,8 @@ function renderDetail() {
     <div class="detail-header">
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" />
       <div>
-        <h3>${s.name} <small>(${s.floor}F ${DEPT_LABEL[s.dept]})</small></h3>
-        <p>${s.role} · 프로필: <code>${s.dept}</code></p>
+        <h3>${agentName(s)} <small>(${s.floor}F)</small></h3>
+        <p>${s.affil} · 프로필: <code>${s.id}</code></p>
       </div>
     </div>
     <dl>
@@ -1146,7 +1242,7 @@ async function saveCurrentStaffPrompt() {
       if (els.promptSaveStatus) {
         els.promptSaveStatus.textContent = `✓ ${s.name} 프롬프트 저장 완료`;
       }
-      log("시스템 프롬프트 저장", `${s.name}(${DEPT_LABEL[s.dept]}) 설정이 저장되었습니다.`, "success");
+      log("시스템 프롬프트 저장", `${agentName(s)} 설정이 저장되었습니다.`, "success");
       renderDom();
       return;
     }
@@ -1155,7 +1251,7 @@ async function saveCurrentStaffPrompt() {
   if (els.promptSaveStatus) {
     els.promptSaveStatus.textContent = `✓ ${s.name} 저장 완료`;
   }
-  log("시스템 프롬프트 저장", `${s.name}(${DEPT_LABEL[s.dept]}) 프롬프트가 반영되었습니다.`, "success");
+  log("시스템 프롬프트 저장", `${agentName(s)} 프롬프트가 반영되었습니다.`, "success");
   renderDom();
 }
 
@@ -1163,10 +1259,10 @@ if (els.savePromptBtn) {
   els.savePromptBtn.addEventListener("click", saveCurrentStaffPrompt);
 }
 if (els.resetPromptBtn) {
-  els.resetPromptBtn.addEventListener("click", () => {
+  els.resetPromptBtn.addEventListener("click", async () => {
     const s = byId[selectedId];
     if (!s) return;
-    s.systemPrompt = DEFAULT_PROMPTS[s.id] || "";
+    s.systemPrompt = (await fetchDefaultPrompt(s.id)) || s.systemPrompt;
     if (els.promptTextarea) els.promptTextarea.value = s.systemPrompt;
     saveCurrentStaffPrompt();
   });
@@ -1180,25 +1276,30 @@ function getOrderedSelectedStaffIds() {
   return list.length ? list : window.KIS_EVENTS.CANONICAL_STAFF_ORDER.slice();
 }
 
-// 백엔드 /api/market-event(Hermes × GitHub Copilot)에 실제 AI 생성을 요청한다.
-// 실패/타임아웃 시 null을 반환하며, 호출부는 null이면 템플릿 시뮬레이션으로 자연스럽게 대체한다.
-async function requestAiStaffReports(eventText, taskId) {
+// 백엔드(Hermes × GitHub Copilot)에 실제 AI 생성을 요청한다. 실패/타임아웃 시 null을 반환하며,
+// 호출부는 null이면 템플릿으로 자연스럽게 대체한다.
+async function postAi(url, payload, pick) {
   try {
-    const res = await fetch("/api/market-event", {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventText, useHermes: true, taskId })
+      body: JSON.stringify({ ...payload, useHermes: true })
     });
     if (!res.ok) return null;
     const data = await res.json();
-    if (data.source === "hermes-copilot-live" && data.staffReports) {
-      return data.staffReports;
-    }
-    return null;
+    return data.source === "hermes-copilot-live" ? pick(data) || null : null;
   } catch (_) {
     return null;
   }
 }
+
+// 1단계: 선택된 에이전트들이 각자의 역할 정의서에 따라 작성한 업무 산출물
+const requestAiStaffReports = (eventText, staffIds, taskId) =>
+  postAi("/api/market-event", { eventText, staffIds, taskId }, (d) => d.staffReports);
+
+// 2단계: 디지털(총괄 매니저)이 에이전트 산출물을 자료로 작성한 통합 업무 보고서
+const requestFinalReport = (eventText, staffReports, taskId) =>
+  postAi("/api/final-report", { eventText, staffReports, taskId }, (d) => d.report);
 
 function setCommandUiBusy(isBusy) {
   const submitBtn = els.form?.querySelector("button[type=submit]");
@@ -1215,18 +1316,20 @@ async function triggerMarketEvent(input, options = {}) {
   setCommandUiBusy(true);
   log(
     "AI 분석 요청",
-    `GitHub Copilot에게 "${eventTextForAi}" 업무 분석을 요청했습니다. 응답까지 최대 1~2분 정도 걸릴 수 있어요. 잠시만 기다려 주세요...`,
+    `GitHub Copilot에게 "${eventTextForAi}" 업무를 ${chosenIds.length}개 에이전트의 역할에 맞춰 요청했습니다. 응답까지 최대 1~2분 걸릴 수 있어요. 잠시만 기다려 주세요...`,
     "info"
   );
   renderDom();
 
-  const aiReports = await requestAiStaffReports(eventTextForAi, pendingTaskId);
+  const aiReports = await requestAiStaffReports(eventTextForAi, chosenIds, pendingTaskId);
 
   const task = window.KIS_EVENTS.makeTask(input, {
     ...options,
     selectedStaffIds: chosenIds,
     aiReports
   });
+  // 에이전트 애니메이션이 진행되는 동안 디지털이 산출물을 종합한 통합 보고서를 동시에 작성한다.
+  if (aiReports) task.finalReportPromise = requestFinalReport(eventTextForAi, aiReports, pendingTaskId);
   tasks.push(task);
   log(
     aiReports ? "업무 지시 접수 (Copilot 생성)" : "업무 지시 접수 (템플릿)",
@@ -1258,8 +1361,8 @@ function reset() {
     hideBubble(s);
   }
   log(
-    "KIS 2층 증권 오피스 준비 완료",
-    "직원을 선택하고 업무를 지시하면 컴퓨터를 켜고 작업한 뒤 '업무 보고'를 제출합니다.",
+    "KIS 종합금융 AI 오피스 준비 완료",
+    "에이전트를 선택하고 업무를 지시하면 컴퓨터를 켜고 작업한 뒤 '업무 보고'를 제출하고, 디지털이 이를 종합해 '업무 결과물'을 작성합니다.",
     "success"
   );
   renderDom();
@@ -1305,7 +1408,7 @@ if (els.deliverableSelect) {
 if (els.copyDeliverableBtn) {
   els.copyDeliverableBtn.addEventListener("click", async () => {
     const d = getSelectedDeliverable();
-    if (!d) return;
+    if (!d || !d.report) return;
     const text = buildDeliverablePlainText(d);
     try {
       await navigator.clipboard.writeText(text);
@@ -1325,37 +1428,37 @@ if (els.copyDeliverableBtn) {
       }
       document.body.removeChild(ta);
     }
-    log("업무 결과물 복사", `${d.id} 결과물 내용을 클립보드에 복사했습니다.`, "success");
+    log("업무 결과물 복사", `${d.id} 통합 보고서 내용을 클립보드에 복사했습니다.`, "success");
   });
 }
 
 if (els.downloadHtmlBtn) {
   els.downloadHtmlBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
-    if (!d) return;
-    downloadBlob(`${d.id}_업무결과물.html`, buildDeliverableHtmlDocument(d), "text/html;charset=utf-8");
-    log("업무 결과물 다운로드", `${d.id} 결과물을 HTML 파일로 저장했습니다.`, "success");
+    if (!d || !d.report) return;
+    downloadBlob(`${d.id}_통합업무보고서.html`, buildDeliverableHtmlDocument(d), "text/html;charset=utf-8");
+    log("업무 결과물 다운로드", `${d.id} 통합 보고서를 HTML 파일로 저장했습니다.`, "success");
   });
 }
 
 if (els.downloadWordBtn) {
   els.downloadWordBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
-    if (!d) return;
+    if (!d || !d.report) return;
     const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="UTF-8" /><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--></head>
 <body>${buildDeliverableBodyMarkup(d)}</body></html>`;
-    downloadBlob(`${d.id}_업무결과물.doc`, wordHtml, "application/msword;charset=utf-8");
-    log("업무 결과물 다운로드", `${d.id} 결과물을 Word 파일로 저장했습니다.`, "success");
+    downloadBlob(`${d.id}_통합업무보고서.doc`, wordHtml, "application/msword;charset=utf-8");
+    log("업무 결과물 다운로드", `${d.id} 통합 보고서를 Word 파일로 저장했습니다.`, "success");
   });
 }
 
 if (els.downloadPdfBtn) {
   els.downloadPdfBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
-    if (!d || !els.printArea) return;
+    if (!d || !d.report || !els.printArea) return;
     els.printArea.innerHTML = buildDeliverableBodyMarkup(d);
-    log("업무 결과물 PDF 저장", `인쇄 창에서 프린터를 'PDF로 저장'으로 선택하면 ${d.id} 결과물이 PDF로 저장됩니다.`, "info");
+    log("업무 결과물 PDF 저장", `인쇄 창에서 프린터를 'PDF로 저장'으로 선택하면 ${d.id} 통합 보고서가 PDF로 저장됩니다.`, "info");
     setTimeout(() => window.print(), 60);
   });
 }
@@ -1374,7 +1477,7 @@ buildWorkstations();
 buildChars();
 renderStaffSelector();
 reset();
-selectStaffForManagement("jeonggayeon");
+selectStaffForManagement("digital");
 loadServerStaffPrompts();
 requestAnimationFrame(frame);
 
@@ -1426,7 +1529,7 @@ window.OFFICE = {
       id: it.id || `k${i}`,
       title: it.title || "",
       instruction: it.title || "",
-      dept: DEPT_LABEL[it.dept] || it.dept || "Engineer",
+      dept: DEPT_LABEL[it.dept] || it.dept || DEPT_LABEL.digital,
       status: it.status === "running" ? "active" : it.status === "done" ? "done" : "queued",
       result: it.result || "-",
       steps: [],

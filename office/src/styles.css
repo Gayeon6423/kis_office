@@ -649,9 +649,9 @@ button.secondary {
 }
 .char .nametag {
   position: absolute;
-  left: -34px;
+  left: -46px;
   bottom: -29px;
-  width: 96px;
+  width: 120px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -675,7 +675,7 @@ button.secondary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 90px;
+  max-width: 114px;
 }
 .char .badge {
   position: absolute;
@@ -830,37 +830,62 @@ button.secondary {
   color: var(--sub);
   line-height: 1.5;
 }
-.deliverable-doc__item {
-  border-left: 4px solid var(--dept);
-  padding-left: 10px;
-}
-.deliverable-doc__item h4 {
-  font-size: 13px;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-.deliverable-doc__headline {
+.deliverable-doc__summary {
   font-size: 12.5px;
-  font-weight: 800;
+  font-weight: 700;
   color: #111827;
   background: #f3f1ec;
-  padding: 6px 8px;
+  border-left: 4px solid var(--navy);
+  padding: 9px 11px;
   border-radius: 6px;
+  line-height: 1.6;
+}
+.deliverable-doc__section h4 {
+  font-size: 13px;
+  color: var(--navy);
   margin-bottom: 6px;
 }
-.deliverable-doc__item ul {
+.deliverable-doc__section p {
+  font-size: 12px;
+  color: #1f2937;
+  line-height: 1.65;
+  margin-bottom: 6px;
+}
+.deliverable-doc__section ul {
   padding-left: 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.deliverable-doc__item li {
+.deliverable-doc__section li {
   font-size: 11.8px;
   color: #374151;
+  line-height: 1.5;
+}
+.deliverable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.deliverable-table th,
+.deliverable-table td {
+  border: 1px solid #d9d4ca;
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
   line-height: 1.45;
+}
+.deliverable-table th {
+  background: #f1f5f9;
+  white-space: nowrap;
+}
+.deliverable-pending {
+  color: #2563eb;
+  font-weight: 600;
+  background: #f5f9ff;
+  border: 1px dashed #93c5fd;
+  border-radius: 8px;
+  padding: 12px;
 }
 .deliverable-doc__footer {
   font-size: 11px;

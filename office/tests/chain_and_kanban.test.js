@@ -1,65 +1,100 @@
 import assert from "node:assert";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { createKisOfficeServer } from "../../server.js";
+import {
+  STAFF_ORDER,
+  buildFinalReportPrompt,
+  buildStaffReportsPrompt,
+  generateFinalReport,
+  generateStaffReports,
+  loadRoster
+} from "../../server/providers/copilotCli.js";
+
+// 이 테스트는 실제 Copilot/gh를 호출하지 않는다.
+delete process.env.KIS_COPILOT_GH_USER;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const officeRoot = path.resolve(__dirname, "..");
 const kisRoot = path.resolve(officeRoot, "..");
 
-// 1. 5대 금융 본부 SOUL.md (engineer, pb, ib, wholesale, trading) 및 8인 이미지 존재 검증
-const REQUIRED_PROFILES = ["engineer", "pb", "ib", "wholesale", "trading"];
-for (const profile of REQUIRED_PROFILES) {
-  const soulPath = path.join(kisRoot, "profiles", profile, "SOUL.md");
-  assert.ok(fs.existsSync(soulPath), `Missing SOUL.md for profile: ${profile}`);
+const AGENT_IDS = ["digital", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
+
+// 1. 8개 에이전트 역할 정의서(SOUL.md)·프롬프트 저장소·캐릭터 이미지 존재 검증
+assert.deepStrictEqual(STAFF_ORDER, AGENT_IDS);
+const savedPrompts = JSON.parse(fs.readFileSync(path.join(kisRoot, "profiles", "staff_prompts.json"), "utf8"));
+for (const id of AGENT_IDS) {
+  const soulPath = path.join(kisRoot, "profiles", id, "SOUL.md");
+  assert.ok(fs.existsSync(soulPath), `Missing SOUL.md for agent: ${id}`);
   const content = fs.readFileSync(soulPath, "utf8");
-  assert.ok(content.includes("## 역할"), `${profile} SOUL.md missing 역할 section`);
-  assert.ok(content.includes("## 일하는 순서"), `${profile} SOUL.md missing 일하는 순서 section`);
+  assert.ok(content.includes("- 소속:"), `${id} SOUL.md missing 소속`);
+  assert.ok(content.includes("## 핵심 책임"), `${id} SOUL.md missing 핵심 책임 section`);
+  assert.ok(content.includes("## 판단 기준"), `${id} SOUL.md missing 판단 기준 section`);
+  assert.ok(savedPrompts[id] && savedPrompts[id].systemPrompt.includes("## 핵심 책임"), `${id} missing in staff_prompts.json`);
 }
+assert.strictEqual(savedPrompts.digital.name, "디지털");
+assert.strictEqual(savedPrompts.digital.role, "총괄 매니저");
 for (let i = 1; i <= 8; i += 1) {
   const no = String(i).padStart(2, "0");
   assert.ok(fs.existsSync(path.join(kisRoot, "characters/singles_cut", `staff_${no}.png`)));
   assert.ok(fs.existsSync(path.join(officeRoot, "characters/singles_cut", `staff_${no}.png`)));
 }
-console.log("1. 5 financial profiles (engineer, pb, ib, wholesale, trading) & 8 ASCII staff images: ok");
+console.log("1. 8 agent SOUL.md definitions, prompt store & staff images: ok");
 
-// 2. 시장 이벤트 연쇄 작동(Chain Reaction) 및 다중 직원 선택(selectedStaffIds) 검증
+// 2. 업무 지시 연쇄·다중 에이전트 선택·통합 보고서 구성 검증
 const eventsCtx = { window: {} };
 vm.createContext(eventsCtx);
 vm.runInContext(fs.readFileSync(path.join(officeRoot, "core/events.js"), "utf8"), eventsCtx);
 
 const KIS_EVENTS = eventsCtx.window.KIS_EVENTS;
 assert.ok(KIS_EVENTS, "window.KIS_EVENTS not initialized");
-assert.strictEqual(KIS_EVENTS.CANONICAL_STAFF_ORDER.length, 8);
+assert.deepStrictEqual(Array.from(KIS_EVENTS.CANONICAL_STAFF_ORDER), AGENT_IDS);
 
-const fullTask = KIS_EVENTS.makeTask("삼성전자 HBM3E 2.8조원 단일판매 공급계약 공시");
-assert.strictEqual(fullTask.presetId, "corp_disclosure");
+const fullTask = KIS_EVENTS.makeTask("하남 EDC 인프라 PF 신규 딜 접수");
+assert.strictEqual(fullTask.presetId, "new_deal");
 assert.strictEqual(fullTask.selectedStaffIds.length, 8);
+assert.strictEqual(KIS_EVENTS.classifyMarketEvent("발행어음 한도 소진 임박").id, "limit_mix");
+assert.strictEqual(KIS_EVENTS.classifyMarketEvent("기준금리 인하").id, "rate_cut");
 
-// 원하는 직원 복수 선택(예: 정가연[Engineer] + 김상우[IB] + 이수[PB]) 시 선택된 직원만 연쇄 작동하는지 확인
-const subsetTask = KIS_EVENTS.makeTask("한국은행 기준금리 25bp 인하 결정", {
-  selectedStaffIds: ["jeonggayeon", "kimsangwoo", "leesoo"]
-});
+// 원하는 에이전트만 선택하면 선택된 에이전트만 연쇄 작동
+const subsetTask = KIS_EVENTS.makeTask("기준금리 25bp 인하", { selectedStaffIds: ["digital", "ibpf", "risk"] });
 const workStaffInSubset = Array.from(
-  new Set(subsetTask.steps.filter((s) => !s.isHandoff).map((s) => s.staffId))
+  new Set(subsetTask.steps.filter((s) => !s.isHandoff && s.report).map((s) => s.staffId))
 );
-assert.deepStrictEqual(workStaffInSubset, ["jeonggayeon", "kimsangwoo", "leesoo"]);
-console.log("2. Market event 8-staff chain reaction & multi-staff selection: ok");
+assert.deepStrictEqual(workStaffInSubset, ["digital", "ibpf", "risk"]);
 
-// 3. kanban_live.js 8인 체계 할당 및 인계 검증
+// AI(Copilot) 산출물이 있으면 템플릿 대신 그대로 사용
+const aiTask = KIS_EVENTS.makeTask("신규 딜 접수", {
+  selectedStaffIds: ["digital"],
+  aiReports: { digital: { headline: "AI가 만든 요약", bullets: ["AI 항목 1"] } }
+});
+const aiStep = aiTask.steps.find((s) => s.report);
+assert.strictEqual(aiStep.report.headline, "AI가 만든 요약");
+assert.strictEqual(aiStep.report.isAiGenerated, true);
+
+// 에이전트별 산출물을 '하나의 통합 보고서'로 구성: 에이전트 이름이 아닌 주제별 소제목, 후속 조치 포함
+const preset = KIS_EVENTS.MARKET_EVENT_PRESETS[1];
+const reports = {};
+for (const id of AGENT_IDS) {
+  const r = KIS_EVENTS.buildStructuredStaffReport(id, preset, "", null);
+  assert.ok(r.headline && r.bullets.length >= 3, `${id} template report incomplete`);
+  reports[id] = r;
+}
+const report = KIS_EVENTS.composeFinalReport({ title: preset.title, reports });
+assert.ok(report.title.includes("통합 업무 보고서"));
+assert.ok(report.executiveSummary.includes("8개 에이전트"));
+assert.ok(report.sections.length >= 5);
+const names = Object.values(JSON.parse(JSON.stringify(KIS_EVENTS.STAFF_NAMES)));
+assert.ok(report.sections.every((s) => !names.includes(s.heading)), "section headings must be topics, not agent names");
+assert.ok(report.actionItems.length >= 6 && report.actionItems.every((a) => a.owner && a.task));
+console.log("2. Agent chain, multi-select, AI report passthrough & integrated report composer: ok");
+
+// 3. kanban_live.js 8개 에이전트 할당 및 인계 검증 (이전 5대 본부 프로필명 호환 포함)
 function makeMockOffice() {
-  const staff = [
-    { id: "jeonggayeon", name: "정가연", role: "AI·퀀트 플랫폼 엔지니어", dept: "engineer", floor: 2, isLead: true },
-    { id: "kimsangwoo", name: "김상우", role: "IB 기업금융 리드", dept: "ib", floor: 2, isLead: true },
-    { id: "kimuijae", name: "김의재", role: "Trading 운용 리드", dept: "trading", floor: 2, isLead: true },
-    { id: "leejungmoo", name: "이정무", role: "Wholesale 기관영업 리드", dept: "wholesale", floor: 2, isLead: true },
-    { id: "leesoo", name: "이수", role: "PB 수석", dept: "pb", floor: 1, isLead: true },
-    { id: "kimyujin", name: "김유진", role: "PB 포트폴리오", dept: "pb", floor: 1 },
-    { id: "namseohyun", name: "남서현", role: "PB 절세·인컴", dept: "pb", floor: 1 },
-    { id: "choimangi", name: "최만기", role: "PB 연금·검수", dept: "pb", floor: 1 }
-  ];
+  const staff = AGENT_IDS.map((id, i) => ({ id, name: id, role: "", dept: id, floor: i < 4 ? 2 : 1, isLead: true }));
   const states = Object.fromEntries(staff.map((p) => [p.id, { state: "idle" }]));
   const handoffs = [];
   let board = [];
@@ -85,11 +120,11 @@ function makeMockOffice() {
 
 const fixture = makeMockOffice();
 const kanbanTasks = [
-  { id: "t1", title: "정가연 금리 이벤트 파싱", assignee: "engineer", status: "running", updated_at: 5 },
-  { id: "t2", title: "김상우 HBM3E DCF 밸류에이션", assignee: "ib", status: "running", updated_at: 4 },
-  { id: "t3", title: "김의재 국고채 듀레이션 확대", assignee: "trading", status: "running", updated_at: 3 },
-  { id: "t4", title: "이정무 연기금 세일즈 노트", assignee: "wholesale", status: "running", updated_at: 2 },
-  { id: "t5", title: "김유진 WM 고객 리밸런싱 제안", assignee: "pb", status: "review", updated_at: 1 }
+  { id: "t1", title: "디지털 심사 일정 등록", assignee: "digital", status: "running", updated_at: 5 },
+  { id: "t2", title: "IB·PF 딜 카드 작성", assignee: "ib", status: "running", updated_at: 4 },
+  { id: "t3", title: "종합금융본부 스크리닝", assignee: "comprehensive", status: "running", updated_at: 3 },
+  { id: "t4", title: "홀세일 셀다운 수요 점검", assignee: "wholesale", status: "running", updated_at: 2 },
+  { id: "t5", title: "리테일 금리 비교", assignee: "retail", status: "review", updated_at: 1 }
 ];
 
 const liveCtx = {
@@ -116,45 +151,120 @@ liveCtx.window = liveCtx;
 vm.createContext(liveCtx);
 vm.runInContext(fs.readFileSync(path.join(officeRoot, "src/kanban_live.js"), "utf8"), liveCtx);
 
-assert.strictEqual(fixture.states.jeonggayeon.state, "working");
-assert.strictEqual(fixture.states.kimsangwoo.state, "working");
-assert.strictEqual(fixture.states.kimuijae.state, "working");
-assert.strictEqual(fixture.states.leejungmoo.state, "working");
-assert.strictEqual(fixture.states.kimyujin.state, "review");
+assert.strictEqual(fixture.states.digital.state, "working");
+assert.strictEqual(fixture.states.ibpf.state, "working"); // 이전 프로필명 ib -> ibpf
+assert.strictEqual(fixture.states.comprehensive.state, "working");
+assert.strictEqual(fixture.states.wholesale.state, "working");
+assert.strictEqual(fixture.states.retail.state, "review");
 assert.strictEqual(fixture.handoffs.length, 5);
-console.log("3. Kanban live 8-staff allocation & handoff: ok");
+console.log("3. Kanban live 8-agent allocation & handoff: ok");
 
-// 4. KIS Office 서버 API (/api/health, /api/staff, PUT /api/staff/:id/prompt, /api/market-event) 검증
+// 4. 2단계 Copilot 제공자: 에이전트 산출물 생성 → 디지털의 통합 보고서 (가짜 hermes 사용)
+function fakeSpawn(output) {
+  const impl = (cmd, args, opts) => {
+    impl.calls.push({ cmd, args, opts });
+    const child = new EventEmitter();
+    child.stdout = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.stderr = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.kill = () => {};
+    setImmediate(() => {
+      child.stdout.emit("data", output);
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  impl.calls = [];
+  return impl;
+}
+
+const roster = await loadRoster();
+const eventText = "하남 EDC 인프라 PF 신규 딜 접수";
+const staffPrompt = buildStaffReportsPrompt(eventText, roster);
+assert.ok(staffPrompt.includes(eventText));
+for (const s of roster) {
+  assert.ok(staffPrompt.includes(`### ${s.id} — ${s.name} (${s.role})`), `${s.id} definition missing in prompt`);
+}
+assert.ok(staffPrompt.includes("D-22 사전협의"), "agent role definitions must be part of the prompt");
+
+const agentJson = (ids) =>
+  JSON.stringify(Object.fromEntries(ids.map((id) => [id, { headline: `${id} 요약`, bullets: [`${id} 항목 1`, `${id} 항목 2`] }])));
+
+// 선택된 에이전트만 생성
+const spawn1 = fakeSpawn(`머리말 ${agentJson(["digital", "risk"])} 꼬리말`);
+const stage1 = await generateStaffReports({ eventText, staffIds: ["digital", "risk"], useHermes: true, spawnImpl: spawn1 });
+assert.strictEqual(stage1.source, "hermes-copilot-live");
+assert.deepStrictEqual(Object.keys(stage1.staffReports), ["digital", "risk"]);
+assert.deepStrictEqual(spawn1.calls[0].args.slice(0, 3), ["-p", "engineer", "-z"]);
+assert.ok(!spawn1.calls[0].args[3].includes("### ibpf"), "unselected agents must not be in the prompt");
+
+// 형식이 틀리면(에이전트 누락) 템플릿 fallback
+const broken = await generateStaffReports({ eventText, useHermes: true, spawnImpl: fakeSpawn(agentJson(["digital"])) });
+assert.strictEqual(broken.source, "template-fallback");
+assert.strictEqual(broken.staffReports, null);
+assert.strictEqual((await generateStaffReports({ eventText, useHermes: false })).staffReports, null);
+
+// 통합 보고서: 산출물이 자료로 프롬프트에 들어가고, 형식이 맞는 응답만 채택
+const materials = stage1.staffReports;
+const finalPrompt = buildFinalReportPrompt(eventText, materials, roster);
+assert.ok(finalPrompt.includes("디지털 (총괄 매니저)") && finalPrompt.includes("risk 항목 2"));
+assert.ok(finalPrompt.includes("에이전트별로 나열하지 말고"));
+const reportJson = JSON.stringify({
+  title: "통합 보고서",
+  executiveSummary: "요약",
+  sections: [
+    { heading: "개요", paragraphs: ["문단"], bullets: ["항목"] },
+    { heading: "리스크", paragraphs: ["문단"] }
+  ],
+  actionItems: [{ owner: "심사·리스크관리부", task: "한도 산정", due: "D-22" }]
+});
+const final = await generateFinalReport({ eventText, staffReports: materials, useHermes: true, spawnImpl: fakeSpawn(reportJson) });
+assert.strictEqual(final.source, "hermes-copilot-live");
+assert.strictEqual(final.report.sections.length, 2);
+assert.deepStrictEqual(final.report.sections[1].bullets, []);
+assert.strictEqual(final.report.actionItems[0].due, "D-22");
+const badFinal = await generateFinalReport({
+  eventText,
+  staffReports: materials,
+  useHermes: true,
+  spawnImpl: fakeSpawn(JSON.stringify({ title: "x", executiveSummary: "y", sections: [{ heading: "하나", paragraphs: ["a"] }] }))
+});
+assert.strictEqual(badFinal.source, "template-fallback");
+console.log("4. Two-stage Copilot provider (agent products -> integrated report): ok");
+
+// 5. KIS Office 서버 API (/api/health, /api/staff, PUT /api/staff/:id/prompt, /api/market-event, /api/final-report) 검증
 const server = createKisOfficeServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
+const post = (url, body) =>
+  fetch(`http://127.0.0.1:${port}${url}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
 try {
   const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.json());
   assert.strictEqual(healthRes.status, "ok");
-  assert.deepStrictEqual(healthRes.departments, ["engineer", "pb", "ib", "wholesale", "trading"]);
+  assert.deepStrictEqual(healthRes.departments, AGENT_IDS);
 
   const staffRes = await fetch(`http://127.0.0.1:${port}/api/staff`).then((r) => r.json());
-  assert.ok(staffRes.staff.jeonggayeon && staffRes.staff.leesoo);
+  assert.deepStrictEqual(Object.keys(staffRes.staff).sort(), [...AGENT_IDS].sort());
 
-  const eventRes = await fetch(`http://127.0.0.1:${port}/api/market-event`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      taskId: "KIS-TEST-01",
-      eventText: "한국은행 금통위 기준금리 25bp 인하 결정"
-    })
-  }).then((r) => r.json());
+  const soul = await fetch(`http://127.0.0.1:${port}/profiles/digital/SOUL.md`);
+  assert.strictEqual(soul.status, 200);
+  assert.ok((await soul.text()).includes("## 핵심 책임"));
 
-  assert.ok(
-    eventRes.outputs.engineer &&
-      eventRes.outputs.ib &&
-      eventRes.outputs.trading &&
-      eventRes.outputs.wholesale &&
-      eventRes.outputs.pb
-  );
-  assert.ok(fs.existsSync(eventRes.reportPath), "Generated markdown report file missing");
-  fs.unlinkSync(eventRes.reportPath);
-  console.log("4. KIS Office server, staff prompt API & Copilot market-event API: ok");
+  // Copilot을 호출하지 않는 요청(useHermes 미지정)은 템플릿 fallback 신호를 돌려준다.
+  const eventRes = await post("/api/market-event", { taskId: "KIS-TEST-01", eventText: "기준금리 25bp 인하" }).then((r) => r.json());
+  assert.strictEqual(eventRes.source, "template-fallback");
+  assert.strictEqual(eventRes.staffReports, null);
+
+  const missing = await post("/api/final-report", { eventText: "x" });
+  assert.strictEqual(missing.status, 400);
+  const finalRes = await post("/api/final-report", { eventText: "x", taskId: "KIS-TEST-02", staffReports: materials }).then((r) => r.json());
+  assert.strictEqual(finalRes.source, "template-fallback");
+  assert.strictEqual(finalRes.report, null);
+  assert.strictEqual(finalRes.reportPath, null);
+  console.log("5. KIS Office server, staff prompt API & two-stage market-event/final-report API: ok");
 } finally {
   server.close();
 }
