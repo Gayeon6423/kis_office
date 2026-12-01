@@ -1,4 +1,4 @@
-// KIS AI 가상오피스 — 금융 시장 이벤트 연쇄 작동(Chain Reaction) & 다중 직원 선택 엔진
+// KIS AI 가상오피스 — 직원 선택형 업무 지시 & 구조화된 업무 보고(Work Report) 엔진
 // 2층(2F): 정가연(Engineer) · 김상우(IB) · 김의재(Trading) · 이정무(Wholesale)
 // 1층(1F): 이수(PB) · 김유진(PB) · 남서현(PB) · 최만기(PB)
 (() => {
@@ -7,21 +7,20 @@
   let serial = 1;
 
   const DEPT_META = {
-    engineer:  { code: "engineer",  name: "Engineer",  floor: 2, leadId: "jeonggayeon", color: "#2563EB" },
-    ib:        { code: "ib",        name: "IB",        floor: 2, leadId: "kimsangwoo",  color: "#0891B2" },
-    trading:   { code: "trading",   name: "Trading",   floor: 2, leadId: "kimuijae",    color: "#7C3AED" },
-    wholesale: { code: "wholesale", name: "Wholesale", floor: 2, leadId: "leejungmoo",  color: "#E11D48" },
-    pb:        { code: "pb",        name: "PB",        floor: 1, leadId: "leesoo",      color: "#059669" }
+    engineer:  { code: "engineer",  name: "Engineer",  floor: 2, leadId: "jeonggayeon", color: "#3b6ea5" },
+    ib:        { code: "ib",        name: "IB",        floor: 2, leadId: "kimsangwoo",  color: "#2b7a78" },
+    trading:   { code: "trading",   name: "Trading",   floor: 2, leadId: "kimuijae",    color: "#6c4fb0" },
+    wholesale: { code: "wholesale", name: "Wholesale", floor: 2, leadId: "leejungmoo",  color: "#d95d4e" },
+    pb:        { code: "pb",        name: "PB",        floor: 1, leadId: "leesoo",      color: "#2e6b4f" }
   };
 
-  // 표준 연쇄 순서 (2F -> 1F)
   const CANONICAL_STAFF_ORDER = [
     "jeonggayeon", // 2F Engineer
     "kimsangwoo",  // 2F IB
     "kimuijae",    // 2F Trading
     "leejungmoo",  // 2F Wholesale
-    "leesoo",      // 1F PB (HNWI 총괄)
-    "kimyujin",    // 1F PB (WM 포트폴리오)
+    "leesoo",      // 1F PB (수석 총괄)
+    "kimyujin",    // 1F PB (포트폴리오)
     "namseohyun",  // 1F PB (절세·인컴)
     "choimangi"    // 1F PB (연금·금소법 검수)
   ];
@@ -59,84 +58,238 @@
     choimangi:   "최만기"
   };
 
+  const STAFF_ROLES = {
+    jeonggayeon: "Engineer · 데이터/퀀트",
+    kimsangwoo:  "IB · 기업금융 분석",
+    kimuijae:    "Trading · 자산운용",
+    leejungmoo:  "Wholesale · 기관영업",
+    leesoo:      "PB · 자산관리 총괄",
+    kimyujin:    "PB · 포트폴리오 설계",
+    namseohyun:  "PB · 절세/인컴 자문",
+    choimangi:   "PB · 연금/금소법 검수"
+  };
+
   const MARKET_EVENT_PRESETS = [
     {
       id: "rate_cut",
-      category: "금리 변동",
-      badge: "BOK 금통위",
-      title: "한국은행 기준금리 25bp 전격 인하 (3.00% → 2.75%)",
-      instruction: "[금리 변동] 한국은행 금융통화위원회 기준금리 25bp 인하(3.00%→2.75%) 결정 및 국고채 3년물 -18bp 급락",
-      summary: "기준금리 -25bp 인하 · 국고채 강세(Bull Steepening) · 회사채 AA- 스프레드 축소",
-      metrics: {
-        policyRate: "3.00% → 2.75% (-25bp)",
-        ktb3y: "2.62% (-18bp)",
-        ktb10y: "2.78% (-12bp)",
-        creditSpread: "AA- 회사채 스프레드 -6bp 축소 전망"
-      },
-      outputs: {
-        engineer: "[Engineer · 정가연] BOK 금통위 결정문 파싱 완료 · 금리 민감도(Duration Beta) 상위 섹터/종목 JSON 패킷 배포",
-        ib: "[IB · 김상우] AA급 회사채(DCM) 발행금리 -15~20bp 절감 · WACC -22bp 하락에 따른 성장주 DCF 밸류에이션 상향",
-        trading: "[Trading · 김의재] 채권 포트폴리오 듀레이션 3.2년 → 4.6년(+1.4년) 확대 · 성장/배당주 비중 +5%p (VaR 99% 한도 내)",
-        wholesale: "[Wholesale · 이정무] 연기금·보험사 장기채 교차 매수 및 배당·성장 바스켓 리밸런싱 기관 세일즈 노트 3선 배포",
-        pb: "[PB 본부 · 이수/김유진/남서현/최만기] 예금 만기 HNWI·리테일 고객용 '중장기 국채+배당주+절세채권' 포트폴리오 제안서 및 금소법 고지 완비"
+      category: "금리 변동 분석",
+      badge: "기준금리 인하",
+      title: "한국은행 기준금리 0.25%p 인하에 따른 투자 전략 수립",
+      instruction: "한국은행 기준금리 25bp(0.25%p) 인하 결정에 따른 채권·주식 영향 분석 및 고객 안내 자료 준비",
+      summary: "금리 인하로 채권 가격 상승 및 배당·성장주 투자 매력도 증가",
+      staffReports: {
+        jeonggayeon: {
+          headline: "기준금리 0.25%p 인하 데이터 수집 및 수혜 업종 분류 완료",
+          bullets: [
+                "확인 내용: 한국은행 기준금리 3.00% → 2.75% 인하 발표 원문 및 시장 금리(국고채 3년물 -0.18%p 하락) 데이터 정리",
+                "핵심 영향: 금리 하락 시 이자 부담이 줄어드는 성장주·리츠·배당주의 과거 평균 수익률이 시장 대비 우수함",
+                "다음 조치: 정리된 금리 민감도 데이터를 IB(김상우)·Trading(김의재) 팀으로 전달 완료"
+          ]
+        },
+        kimsangwoo: {
+          headline: "기업들의 자금조달 이자 비용 절감 및 기업가치 상승 요인 분석",
+          bullets: [
+            "확인 내용: 우량 기업이 회사채를 발행할 때 부담하는 금리가 약 0.15~0.20%p 낮아져 이자 비용 절감 기대",
+            "핵심 영향: 미래 현금흐름을 계산하는 할인율(WACC)이 낮아져 설비투자가 많은 반도체·바이오 기업의 적정 가치 상승",
+            "다음 조치: 재무 구조 개선이 큰 핵심 기업 리스트를 운용·홀세일 팀에 공유"
+          ]
+        },
+        kimuijae: {
+          headline: "채권 만기(듀레이션) 확대 및 배당·성장주 비중 상향 조정안",
+          bullets: [
+            "운용 방향: 금리 추가 하락 시 가격 상승 폭이 큰 중장기 국채·우량 회사채 비중을 기존 대비 확대(만기 3.2년 → 4.6년)",
+            "주식 비중: 고배당주 및 금리 인하 수혜 성장주 비중을 +5%p 늘리고 단기 현금성 자산 비중을 소폭 축소",
+            "리스크 관리: 일간 최대 손실 한도(VaR) 범위 내에서 3회 분할 매수로 변동성 관리"
+          ]
+        },
+        leejungmoo: {
+          headline: "연기금·보험사 등 기관투자가 자금 유입 전망 및 영업 포인트",
+          bullets: [
+            "기관 동향: 연기금과 보험사는 예금·단기채 만기 자금을 장기 우량채와 배당주로 이동하려는 수요가 증가 중",
+            "제안 포인트: 안정적인 배당 수익과 금리 인하 수혜를 동시에 볼 수 있는 기관용 바스켓 전략 3가지 정리",
+            "다음 조치: 기관 수급 방향성을 1층 PB팀에 전달해 개인 고객 상담에도 참고하도록 공유"
+          ]
+        },
+        leesoo: {
+          headline: "예금 만기 고객을 위한 금리 인하 시기 맞춤 자산배분 방향",
+          bullets: [
+            "고객 상황: 정기예금 금리가 내려가면서 만기 자금을 어디에 굴릴지 고민하는 고객 문의가 가장 많음",
+            "총괄 방향: 고객 성향을 '안정형·중립형·공격형' 3단계로 나누어 예금 대체용 채권과 배당 상품 조합을 제안",
+            "업무 배분: 김유진(비중 설계), 남서현(절세 효과), 최만기(연금·유의사항 검수) 순으로 고객 안내문 작성 지시"
+          ]
+        },
+        kimyujin: {
+          headline: "고객 투자성향별(안정·중립·공격) 추천 포트폴리오 비중표",
+          bullets: [
+            "안정형 고객: 국고채·우량 회사채 60% + 단기 파킹형 RP 30% + 배당 ETF 10%로 예금 플러스 알파 추구",
+            "중립/공격형 고객: 중장기 채권 40% + 고배당·밸류업 펀드 30% + 금리 인하 수혜 성장주 30% 분할 편입",
+            "실행 방법: 한 번에 전액 매수하지 않고 2~3주에 걸쳐 나누어 리밸런싱하도록 안내"
+          ]
+        },
+        namseohyun: {
+          headline: "채권 투자 시 절세 혜택 및 고객 단골 질문(FAQ) 3가지 정리",
+          bullets: [
+            "절세 포인트: 금리 하락으로 발생하는 '채권 매매차익'은 비과세 대상이어서 금융소득종합과세 대상 고객에게 유리함",
+            "핵심 FAQ: ① 지금 채권을 사도 늦지 않았는지 ② 예금과 무엇이 다른지 ③ 중도 매도가 가능한지 쉬운 문답으로 정리",
+            "주의 안내: 개인별 과세 구간에 따라 세후 수익률이 달라질 수 있음을 함께 명시"
+          ]
+        },
+        choimangi: {
+          headline: "퇴직연금(IRP) 적용 가이드 및 소비자보호 필수 안내 문구 검수 완료",
+          bullets: [
+            "연금 계좌 활용: 퇴직연금(IRP/DC) 내 만기 도래 예금을 채권 혼합형 ETF와 배당 펀드로 교체하는 방안 제시",
+            "검수 결과: 고객 안내문 내 '확정 수익'이나 '무조건 상승' 같은 과장 표현이 없는지 전수 점검하여 수정 완료",
+            "필수 고지: 시장 금리 변동에 따라 원금 손실(0~100%)이 발생할 수 있다는 안내 문구 포함 확인(PASS)"
+          ]
+        }
       }
     },
     {
       id: "corp_disclosure",
-      category: "주요 기업 공시",
-      badge: "DART 단일판매·공급계약",
-      title: "삼성전자 차세대 HBM3E 12단 2.8조원 공급계약 공시",
-      instruction: "[주요 기업 공시] DART 단일판매·공급계약체결: 글로벌 AI 가속기향 HBM3E 12단 2.8조원 규모 공급계약 및 라인 증설 공시",
-      summary: "HBM3E 12단 2.8조원 확정 수주 · 반도체 소부장 CAPEX 연쇄 발주 · 영업이익 컨센서스 +11% 상향",
-      metrics: {
-        contractSize: "2조 8,400억원 (매출액 대비 9.4%)",
-        contractPeriod: "2026.12 ~ 2027.11 (선급금 15%)",
-        opmImpact: "DS부문 영업이익률 +2.3%p 개선 추정"
-      },
-      outputs: {
-        engineer: "[Engineer · 정가연] DART 전자공시 원문 수치 추출(계약규모 2.84조, 해지조건 유무) 및 반도체 밸류체인 상관계수 패킷 생성",
-        ib: "[IB · 김상우] 메모리 CAPEX 증설에 따른 1차 소부장 벤더 ECM/메자닌 조달 수요 분석 및 목표 EV/EBITDA 멀티플 리레이팅 메모",
-        trading: "[Trading · 김의재] 에쿼티 MP 내 반도체·AI 하드웨어 비중 Neutral → Overweight(+6%p) 상향 · 선물 베이시스 헤지 병행",
-        wholesale: "[Wholesale · 이정무] 외국인 패시브/롱온리 자금 반도체 바스켓 순매수 전환 시나리오 및 기관 세일즈 콜 키포인트 3선",
-        pb: "[PB 본부 · 이수/김유진/남서현/최만기] 고객 성향별 AI 반도체 핵심주+소부장 ETF 분할매수 가이드 및 단일종목 편중 리스크(금소법) 안내문"
+      category: "기업 수주·실적 공시",
+      badge: "대규모 공급계약",
+      title: "반도체 HBM3E 2.8조원 공급계약 공시에 따른 기업·포트폴리오 분석",
+      instruction: "삼성전자 차세대 HBM3E 2.8조원 규모 공급계약 공시 발표에 따른 실적 영향 및 고객 포트폴리오 대응안 작성",
+      summary: "최근 매출액 대비 9.4% 규모의 대형 확정 수주로 반도체 및 부품·장비 업종 전반에 긍정적 영향",
+      staffReports: {
+        jeonggayeon: {
+          headline: "공시 원문 핵심 수치(계약 금액·기간·조건) 추출 및 정합성 확인 완료",
+          bullets: [
+            "공시 핵심: 계약 규모 2조 8,400억원(최근 매출액 대비 9.4%), 계약 기간 약 1년, 선급금 15% 수령 조건 확인",
+            "데이터 검증: 단순 양해각서(MOU)가 아닌 확정 공급계약임을 확인하고 함께 수혜를 받는 부품·장비 기업 목록 추출",
+            "다음 조치: 검증된 공시 요약표를 IB(김상우)와 Trading(김의재) 팀으로 전송 완료"
+          ]
+        },
+        kimsangwoo: {
+          headline: "반도체 부문 영업이익 개선 효과 및 협력사(소부장) 파급 영향 분석",
+          bullets: [
+            "실적 기여도: 고부가가치 제품 비중이 늘어나면서 반도체 부문 영업이익률이 약 +2.3%p 개선될 것으로 추정",
+            "협력사 효과: 생산 라인 증설에 따라 후공정 장비·부품 협력사들의 추가 수주 및 자금 조달 수요가 이어질 전망",
+            "체크할 리스크: 고객사 납품 일정 변동 가능성과 차세대 제품 전환기 단가 협상 변수를 함께 명시"
+          ]
+        },
+        kimuijae: {
+          headline: "주식 포트폴리오 내 AI·반도체 업종 비중 확대 및 변동성 관리안",
+          bullets: [
+            "포트폴리오 조정: 하우스 모델 포트폴리오(MP) 내 반도체 및 AI 하드웨어 업종 비중을 기존 대비 +6%p 확대",
+            "매매 전략: 공시 직후 단기 급등 시 추격 매수하기보다 3회 분할 편입으로 평균 매수가 관리",
+            "리스크 관리: 주가지수 선물 헤지를 병행해 단기 차익실현 매물에 따른 흔들림 방어"
+          ]
+        },
+        leejungmoo: {
+          headline: "외국인·기관 수급 유입 전망 및 기관투자가 브리핑 자료 작성",
+          bullets: [
+            "수급 전망: 그동안 반도체 비중을 비워두었던 외국인 및 국내 기관 자금의 순매수 유입 가능성 높음",
+            "브리핑 핵심: 확정 수주 금액이 시장 예상치를 상회했다는 점과 협력사까지 온기가 퍼진다는 3가지 근거 정리",
+            "다음 조치: 기관 수급 동향 요약을 1층 PB팀에 전달"
+          ]
+        },
+        leesoo: {
+          headline: "개인·고액자산가 고객 대상 반도체 공시 안내 및 상담 총괄 방향",
+          bullets: [
+            "상담 포인트: 뉴스 헤드라인만 보고 추격 매수하려는 고객에게 정확한 계약 규모와 분할 접근 원칙을 안내",
+            "맞춤 제안: 한 종목에 집중하기보다 대형 반도체주와 소부장 ETF를 적절히 나누어 담는 전략 권장",
+            "업무 배분: 성향별 비중표(김유진), 세무·FAQ(남서현), 리스크 고지 검수(최만기) 순으로 보고서 완성"
+          ]
+        },
+        kimyujin: {
+          headline: "고객 성향별 반도체 대형주·소부장 ETF 분할 편입 가이드",
+          bullets: [
+            "중립형 고객: 전체 자산의 15~20% 이내에서 반도체 핵심 대형주와 배당주를 균형 있게 편입",
+            "공격형 고객: 대형주 60% + 핵심 장비·소재 ETF 40% 조합으로 업종 전반의 성장 수혜 추구",
+            "유의 사항: 이미 보유 비중이 높은 고객은 추가 매수 대신 목표 수익 구간별 분할 관리 권고"
+          ]
+        },
+        namseohyun: {
+          headline: "해외·국내 반도체 투자 시 세금 비교 및 고객 예상 질문 3선",
+          bullets: [
+            "세금 비교: 국내 상장 주식 매매차익은 비과세(대주주 제외)인 반면, 국내 상장 해외 ETF는 배당소득세 대상임을 안내",
+            "예상 질문 FAQ: ① 이번 수주가 실제 이익에 언제 반영되는지 ② 협력사 ETF와 개별주 중 무엇이 나은지 정리",
+            "상담 팁: 절세 계좌(ISA·연금저축)를 활용하면 ETF 과세 이연 효과를 누릴 수 있음을 안내"
+          ]
+        },
+        choimangi: {
+          headline: "단일 업종 편중 위험 안내 및 소비자보호 문구 최종 검수 완료",
+          bullets: [
+            "연금 계좌 안내: 퇴직연금 계좌에서는 위험자산 한도(70%) 내에서 반도체 ETF와 채권형 자산을 함께 운용하도록 가이드",
+            "검수 결과: '목표주가 100% 달성 확정' 같은 단정적 문구를 제거하고 조건부 전망 표현으로 수정 완료",
+            "필수 고지: 업황 및 환율 변동에 따라 원금 손실이 발생할 수 있다는 투자 유의사항 표기 확인(PASS)"
+          ]
+        }
       }
     },
     {
       id: "valueup_buyback",
-      category: "기업가치 제고 공시",
-      badge: "KRX 밸류업 공시",
-      title: "대형 금융지주 1조원 자사주 매입·소각 및 주주환원율 50% 공시",
-      instruction: "[기업가치 제고 공시] 주요 금융지주 자사주 1조원 매입·전량 소각 및 중장기 총주주환원율 50% 달성 기업가치 제고 계획 공시",
-      summary: "자사주 1조원 소각 결정 · CET1 비율 13.3% 상회 · 배당+소각 총주주환원율 50% 로드맵",
-      metrics: {
-        buybackScale: "1조원 (발행주식총수의 4.8% 소각)",
-        cet1Ratio: "보통주자본비율(CET1) 13.35%"
-      },
-      outputs: {
-        engineer: "[Engineer · 정가연] KRX 기업가치제고 공시 파싱 · 유통주식수 감소에 따른 EPS +4.9% 자동 재계산 패킷 송출",
-        ib: "[IB · 김상우] 신종자본증권(AT1) 발행 여력 및 자본적정성(CET1) 민감도 점검 · 밸류업 지수 리밸런싱 영향 분석",
-        trading: "[Trading · 김의재] 고배당·밸류업 바스켓 비중 +4%p 확대 · 자사주 매입 수급 구간 VWAP 분할 편입 전략 수립",
-        wholesale: "[Wholesale · 이정무] 연기금·배당 인덱스 펀드 밸류업 리밸런싱 수급 유입 추산 및 기관 브로커리지 세일즈 노트",
-        pb: "[PB 본부 · 이수/김유진/남서현/최만기] 은퇴·인컴형 WM 고객 대상 분기배당+밸류업 포트폴리오 제안 및 금융소득종합과세 체크포인트"
-      }
-    },
-    {
-      id: "fx_macro_shock",
-      category: "매크로·환율 이벤트",
-      badge: "글로벌 매크로",
-      title: "미 CPI 상회 및 원/달러 환율 1,430원 돌파 변동성 확대",
-      instruction: "[매크로·환율 이벤트] 미국 근원 CPI 컨센서스 상회로 미 국채 10년물 +14bp 급등, 원/달러 환율 1,430원 돌파에 따른 긴급 리스크 대응",
-      summary: "미 10년물 금리 급등 · 원/달러 1,430원대 진입 · 수출 대형주 환차익 vs 외화부채 기업 헤지 비용 증가",
-      metrics: {
-        us10y: "4.48% (+14bp)",
-        usdkrw: "1,432.5원 (+18.5원 급등)"
-      },
-      outputs: {
-        engineer: "[Engineer · 정가연] 글로벌 금리·환율 실시간 이상치(3-Sigma) 감지 · 업종별 환율 민감도(FX Beta) 매트릭스 산출",
-        ib: "[IB · 김상우] 외화표시 채권(KP물) 발행 기업 헤지 비용 및 조선·방산 수출 계약 환율 효과 밸류에이션 업데이트",
-        trading: "[Trading · 김의재] 채권 듀레이션 -0.8년 축소 방어 · 달러 선물/풋옵션 테일 리스크 헤지 가동 및 수출주 선별 편입",
-        wholesale: "[Wholesale · 이정무] 외국인 선물 롤오버·현물 바스켓 방어 전략 및 기관 FX 헤지 수요 대응 세일즈 브리프",
-        pb: "[PB 본부 · 이수/김유진/남서현/최만기] 달러 자산(USD RP·미국 단기채) 보유 비중 점검 및 환변동성 구간의 방어형 자산배분 가이드"
+      category: "주주환원·밸류업 공시",
+      badge: "자사주 소각·배당",
+      title: "금융지주 1조원 자사주 매입·소각 및 주주환원율 50% 공시 분석",
+      instruction: "대형 금융지주의 1조원 규모 자사주 매입·소각 및 중장기 주주환원율 50% 달성 계획 공시에 따른 투자 분석 및 고객 안내",
+      summary: "유통 주식 수 감소로 주당 가치가 높아지고 분기 배당 매력도가 크게 상승",
+      staffReports: {
+        jeonggayeon: {
+          headline: "자사주 소각 규모(발행주식의 4.8%) 및 주당순이익(EPS) 증가율 계산 완료",
+          bullets: [
+            "공시 핵심: 1조원 규모 자사주 매입 후 전량 소각 결정, 중장기 주주환원율 50% 달성 로드맵 발표",
+            "자동 계산: 전체 주식 수가 약 4.8% 줄어들면서 당기순이익이 같아도 주당순이익(EPS)이 약 +4.9% 상승하는 효과 확인",
+            "다음 조치: 주주환원 지표 데이터를 IB·Trading 팀에 전달"
+          ]
+        },
+        kimsangwoo: {
+          headline: "자본비율(CET1) 건전성 점검 및 기업가치 재평가(Re-rating) 분석",
+          bullets: [
+            "재무 건전성: 보통주자본비율(CET1)이 13.35%로 관리 기준(13%)을 안정적으로 웃돌아 추가 주주환원 여력이 충분함",
+            "기업가치 영향: 현재 주가순자산비율(PBR) 0.55배 수준에서 주주환원 확대로 0.75배 수준까지 가치 재평가 기대",
+            "체크할 리스크: 환율 급등 시 외화 위험가중자산이 늘어날 수 있는 점을 모니터링 항목으로 명시"
+          ]
+        },
+        kimuijae: {
+          headline: "고배당·밸류업 바스켓 비중 +4%p 확대 및 분할 편입 전략",
+          bullets: [
+            "운용 전략: 하우스 포트폴리오 내 금융·밸류업 우량주 바스켓 비중을 +4%p 상향 조정",
+            "수급 활용: 회사의 자사주 매입이 꾸준히 진행되는 기간 동안 하방 지지력이 강하므로 조정 시 분할 매수",
+            "리스크 관리: 배당락 전후 변동성과 금리 변동을 함께 고려해 포지션 한도 관리"
+          ]
+        },
+        leejungmoo: {
+          headline: "연기금·배당 펀드 자금 유입 추산 및 기관 세일즈 포인트 정리",
+          bullets: [
+            "기관 수급: 밸류업 지수 및 고배당 패시브 펀드들의 리밸런싱 자금 유입이 이어질 것으로 전망",
+            "핵심 포인트: 단순 일회성 배당이 아니라 자사주 소각을 통한 지속적인 주당 가치 상승이라는 점을 기관에 강조",
+            "다음 조치: 기관 배당주 선호 흐름을 1층 PB팀에 공유"
+          ]
+        },
+        leesoo: {
+          headline: "은퇴·배당 선호 고객을 위한 분기배당 & 밸류업 자산배분 전략",
+          bullets: [
+            "고객 니즈: 매월 또는 매 분기 꾸준한 현금흐름(배당)을 원하면서도 주가 안정을 바라는 고객에게 최적의 대안",
+            "총괄 방향: 예금 이자만으로는 부족한 은퇴 생활자 및 법인 고객에게 밸류업 배당주·ETF 포트폴리오 제안",
+            "업무 배분: 비중 설계(김유진), 배당소득세 절세 안내(남서현), 연금·금소법 검수(최만기) 순으로 진행"
+          ]
+        },
+        kimyujin: {
+          headline: "현금흐름 추구형 고객을 위한 분기배당주 + 채권 혼합 포트폴리오",
+          bullets: [
+            "추천 구성: 우량 채권 50% + 금융·통신·자동차 등 분기배당/밸류업 ETF 35% + 현금성 RP 15%",
+            "기대 효과: 연 4~5%대 예상 배당수익률과 자사주 소각에 따른 주가 하방 경직성을 동시에 확보",
+            "운용 팁: 분기 배당금을 재투자하거나 생활비 현금흐름으로 활용하도록 맞춤 설계"
+          ]
+        },
+        namseohyun: {
+          headline: "금융소득종합과세(2,000만원 기준) 점검 및 절세 계좌 활용법 안내",
+          bullets: [
+            "세무 체크: 연간 이자·배당 소득이 2,000만원을 넘으면 종합과세 대상이 되므로 사전 한도 점검 필수",
+            "절세 솔루션: 중개형 ISA 계좌나 연금저축·IRP 계좌에서 배당 ETF에 투자해 비과세·저율과세 혜택을 받는 방법 안내",
+            "고객 FAQ: 배당 기준일 변경(선배당금 확정·후투자) 제도를 쉽게 설명한 안내문 작성"
+          ]
+        },
+        choimangi: {
+          headline: "연금 계좌 배당금 재투자 가이드 및 소비자보호 문구 최종 검수",
+          bullets: [
+            "연금 활용: IRP·연금저축에서 배당금을 세금 공제 없이 100% 재투자해 복리 효과를 높이는 전략 안내",
+            "검수 결과: '배당금 평생 보장' 같은 오해 소지 문구를 '경영 실적 및 이사회 결의에 따라 변동 가능'으로 명확히 수정",
+            "필수 고지: 주식형·배당형 상품 역시 주가 변동에 따른 원금 손실 가능성이 있음을 명시(PASS)"
+          ]
+        }
       }
     }
   ];
@@ -145,114 +298,139 @@
 
   function classifyMarketEvent(text) {
     const raw = String(text || "").trim();
-    if (/금리|금통위|한국은행|BOK|FOMC|기준금리|국고채|듀레이션|bp/i.test(raw)) return MARKET_EVENT_PRESETS[0];
     if (/자사주|소각|밸류업|배당|주주환원|CET1|지주/i.test(raw)) return MARKET_EVENT_PRESETS[2];
-    if (/환율|달러|CPI|인플레|물가|급락|급등|쇼크|전쟁|유가/i.test(raw)) return MARKET_EVENT_PRESETS[3];
     if (/공시|수주|공급계약|실적|삼성|하이닉스|HBM|반도체|M&A|유상증자|DART/i.test(raw)) return MARKET_EVENT_PRESETS[1];
     return MARKET_EVENT_PRESETS[0];
   }
 
-  // 직원별 기본 작업 정의
-  function buildStaffWorkSpec(staffId, eventSpec) {
-    const label = eventSpec.title;
-    const specs = {
+  // 사용자의 자유 지시문(customInstruction)에 맞춰 각 직원의 업무 보고서를 이해하기 쉬운 구조(핵심 요약 + 상세 항목 3줄)로 생성
+  function buildStructuredStaffReport(staffId, eventSpec, customInstruction) {
+    const base = eventSpec.staffReports?.[staffId] || MARKET_EVENT_PRESETS[0].staffReports[staffId];
+    const topic = customInstruction || eventSpec.title;
+    const isCustom =
+      customInstruction &&
+      !MARKET_EVENT_PRESETS.some((p) => p.instruction === customInstruction || p.title === customInstruction);
+
+    if (!isCustom) {
+      return {
+        staffId,
+        name: STAFF_NAMES[staffId],
+        role: STAFF_ROLES[staffId],
+        dept: STAFF_DEPT[staffId],
+        headline: base.headline,
+        bullets: base.bullets.slice()
+      };
+    }
+
+    // 사용자가 직접 입력한 주제일 때, 그 주제를 반영해 친절하고 정돈된 보고서 생성
+    const customTemplates = {
       jeonggayeon: {
-        staffId: "jeonggayeon",
-        dept: "engineer",
-        zoneId: "eng_desk",
-        state: "working",
-        message: "시장 이벤트 데이터 파싱 및 퀀트 시그널 생성",
-        durationMs: 2500,
-        line: `[Engineer 정가연] '${label}' 원문 수치 파싱 및 퀀트 팩터 시그널 산출 완료! PC 터미널로 패킷 송출합니다.`,
-        artifactKey: "engineer",
-        artifactText: eventSpec.outputs.engineer
+        headline: `'${topic}' 관련 기초 데이터 수집 및 핵심 수치 검증 완료`,
+        bullets: [
+          `확인 내용: 요청하신 '${topic}' 관련 공식 공시·지표 원문과 시장 데이터를 수집하여 이상 여부를 점검했습니다.`,
+          `핵심 요약: 관련 업종 및 시장 지표의 과거 평균 변동 폭과 핵심 수치를 한눈에 비교할 수 있도록 표로 정리했습니다.`,
+          `다음 조치: 검증된 기초 데이터를 다음 담당 직원에게 전달하여 심층 분석을 이어가도록 조치했습니다.`
+        ]
       },
       kimsangwoo: {
-        staffId: "kimsangwoo",
-        dept: "ib",
-        zoneId: "ib_desk",
-        state: "working",
-        message: "IB 기업가치(DCF/WACC) 및 ECM/DCM 조달 임팩트 분석",
-        durationMs: 2600,
-        line: `[IB 김상우] 기업 현금흐름·할인율(WACC) 민감도와 회사채(DCM) 발행 스프레드 영향 모델링 완료했습니다.`,
-        artifactKey: "ib",
-        artifactText: eventSpec.outputs.ib
+        headline: `'${topic}'에 따른 기업 재무 영향 및 적정 가치(밸류에이션) 분석`,
+        bullets: [
+          `재무 영향: 해당 이슈가 관련 기업의 매출·영업이익과 자금 조달 비용에 미치는 실질적인 영향을 분석했습니다.`,
+          `긍정/유의 요인: 기대되는 성장 기회뿐만 아니라 일정 지연이나 비용 증가 같은 주의할 리스크 요인도 함께 정리했습니다.`,
+          `다음 조치: 운용 및 영업 부서에서 바로 참고할 수 있도록 핵심 재무 요약을 인계했습니다.`
+        ]
       },
       kimuijae: {
-        staffId: "kimuijae",
-        dept: "trading",
-        zoneId: "trading_desk",
-        state: "working",
-        message: "채권 듀레이션·에쿼티 MP 비중 조정 및 VaR 한도 설정",
-        durationMs: 2700,
-        line: `[Trading 김의재] 국고채 듀레이션 및 섹터별 Overweight/Underweight 비중표 확정! 99% VaR 손절선 설정 완료.`,
-        artifactKey: "trading",
-        artifactText: eventSpec.outputs.trading
+        headline: `'${topic}' 반영 포트폴리오 비중 조정안 및 리스크 관리 기준`,
+        bullets: [
+          `운용 방향: 수혜가 예상되는 자산군(채권·배당·핵심 성장주)의 권장 편입 비중과 현금 보유 비율을 산출했습니다.`,
+          `실행 원칙: 단기 변동성에 흔들리지 않도록 2~3회 분할 편입 기준과 목표 수익/손절 관리 구간을 설정했습니다.`,
+          `리스크 점검: 하우스 위험 한도(VaR) 범위 내에서 안전하게 운용 가능한 수준임을 확인했습니다.`
+        ]
       },
       leejungmoo: {
-        staffId: "leejungmoo",
-        dept: "wholesale",
-        zoneId: "wholesale_desk",
-        state: "working",
-        message: "연기금·운용사·외국인 수급 시나리오 및 기관 세일즈노트 작성",
-        durationMs: 2600,
-        line: `[Wholesale 이정무] 연기금·외국인 수급 이동 추산 및 기관 CIO 브리핑용 세일즈 노트 3선 작성 완료!`,
-        artifactKey: "wholesale",
-        artifactText: eventSpec.outputs.wholesale
+        headline: `'${topic}' 관련 주요 기관·외국인 수급 동향 및 영업 포인트`,
+        bullets: [
+          `수급 흐름: 연기금·자산운용사·외국인 투자자들이 이번 이슈에 어떻게 반응하고 자금을 이동하는지 정리했습니다.`,
+          `핵심 포인트: 기관 및 법인 고객에게 제안할 수 있는 핵심 투자 포인트 3가지를 요약했습니다.`,
+          `다음 조치: 1층 PB팀이 개인 고객 상담에도 활용할 수 있도록 기관 수급 요약을 공유했습니다.`
+        ]
       },
       leesoo: {
-        staffId: "leesoo",
-        dept: "pb",
-        zoneId: "pb_desk_1",
-        state: "working",
-        message: "1F PB 자산관리 총괄 전략 및 HNWI 리밸런싱 방향 수립",
-        durationMs: 2400,
-        line: `[PB 수석 이수] 2층 본부 분석 인계 완료! 고액자산가·일반 고객 성향별 3단계 WM 자산배분 방향 확정합니다.`,
-        artifactKey: "pb",
-        artifactText: eventSpec.outputs.pb
+        headline: `'${topic}' 관련 고객 자산관리(WM) 총괄 대응 방향 수립`,
+        bullets: [
+          `상담 방향: 고객분들이 가장 궁금해할 핵심 쟁점을 짚어주고 불안감을 덜어주는 맞춤형 자산배분 가이드를 마련했습니다.`,
+          `성향별 접근: 안정형·중립형·공격형 고객의 상황에 맞게 무리 없는 리밸런싱 선택지를 제시합니다.`,
+          `팀 분담: 포트폴리오 비중(김유진), 세무·FAQ(남서현), 연금·소비자보호 검수(최만기)를 거쳐 완성도를 높였습니다.`
+        ]
       },
       kimyujin: {
-        staffId: "kimyujin",
-        dept: "pb",
-        zoneId: "pb_desk_2",
-        state: "working",
-        message: "성향별(안정·중립·공격) WM 포트폴리오 비중표 설계",
-        durationMs: 2500,
-        line: `[PB 김유진] 안정형(채권·RP), 중립형(배당·인컴), 공격형(수혜주·ETF) 목표 비중표와 분할매수 플랜 작성했습니다.`,
-        artifactKey: "pb",
-        artifactText: eventSpec.outputs.pb
+        headline: `'${topic}' 맞춤 고객 투자성향별 추천 포트폴리오 구성안`,
+        bullets: [
+          `안정 추구형: 원금 변동성을 낮추는 우량 채권·RP 중심에 일부 배당 자산을 더한 안정적 비중을 설계했습니다.`,
+          `중립·성장형: 핵심 수혜 업종 ETF와 우량 자산을 분산 편입하여 중장기 수익을 추구하는 구성을 제안합니다.`,
+          `실행 가이드: 보유 자산 중 교체가 필요한 항목과 분할 매수 일정을 알기 쉽게 정리했습니다.`
+        ]
       },
       namseohyun: {
-        staffId: "namseohyun",
-        dept: "pb",
-        zoneId: "pb_desk_3",
-        state: "working",
-        message: "절세채권·금융소득종합과세 시뮬레이션 및 고객 FAQ 작성",
-        durationMs: 2400,
-        line: `[PB 남서현] 세후 실질수익률 비교표와 고객 예상 질문 FAQ 3문 3답 상담 스크립트 정리 완료했습니다.`,
-        artifactKey: "pb",
-        artifactText: eventSpec.outputs.pb
+        headline: `'${topic}' 투자 시 절세 방법 및 고객 예상 질문(FAQ) 답변서`,
+        bullets: [
+          `절세 팁: 비과세·분리과세 혜택이나 ISA·연금 계좌를 활용해 세후 실질 수익률을 높이는 방법을 정리했습니다.`,
+          `예상 질문 3선: 고객이 상담 시 가장 먼저 물어볼 질문 3가지와 이해하기 쉬운 모범 답변을 작성했습니다.`,
+          `안내 사항: 금융소득종합과세 여부 등 개인별 과세 상황에 따른 체크포인트를 덧붙였습니다.`
+        ]
       },
       choimangi: {
-        staffId: "choimangi",
-        dept: "pb",
-        zoneId: "pb_desk_4",
-        state: "review",
-        message: "퇴직연금(IRP) 가이드 및 금소법 적합성·원금손실 고지 최종 검수",
-        durationMs: 2600,
-        line: `[PB 최만기] 연금 계좌 리밸런싱안 점검 및 금소법 단정 표현·원금손실(0~100%) 필수 고지 검수 중입니다.`,
-        artifactKey: "pb",
-        artifactText: eventSpec.outputs.pb
+        headline: `'${topic}' 안내 자료의 금소법 준수 여부 및 투자 유의사항 최종 검수`,
+        bullets: [
+          `연금 계좌 활용: 퇴직연금(IRP/DC) 및 개인연금 계좌 내에서 안전하게 적용할 수 있는 자산 배분 기준을 점검했습니다.`,
+          `표현 검수: '무조건 수익', '원금 보장' 같은 과장·단정적 표현이 없는지 확인하고 객관적인 설명으로 다듬었습니다.`,
+          `최종 판정: 원금 손실 가능성 고지 및 투자자 유의사항 포함 여부를 확인하여 최종 통과(PASS) 처리했습니다.`
+        ]
       }
     };
-    return specs[staffId];
+
+    const spec = customTemplates[staffId] || customTemplates.jeonggayeon;
+    return {
+      staffId,
+      name: STAFF_NAMES[staffId],
+      role: STAFF_ROLES[staffId],
+      dept: STAFF_DEPT[staffId],
+      headline: spec.headline,
+      bullets: spec.bullets
+    };
   }
 
-  // 선택된 직원 목록(selectedStaffIds)에 맞춰 동적으로 연쇄 이동(Handoff) + 착석 PC 작업 스텝을 생성한다.
-  function buildChainSteps(eventSpec, selectedStaffIds) {
-    const requested = Array.isArray(selectedStaffIds) && selectedStaffIds.length
-      ? selectedStaffIds.filter((id) => CANONICAL_STAFF_ORDER.includes(id))
-      : CANONICAL_STAFF_ORDER.slice();
+  function buildStaffWorkSpec(staffId, eventSpec, customInstruction) {
+    const report = buildStructuredStaffReport(staffId, eventSpec, customInstruction);
+    const shortBubbles = {
+      jeonggayeon: "공시·시장 데이터를 확인해서 보기 쉽게 정리하고 있어요!",
+      kimsangwoo: "기업 실적과 재무에 어떤 영향이 있는지 분석 중입니다.",
+      kimuijae: "포트폴리오 비중과 리스크 관리 기준을 계산하고 있어요.",
+      leejungmoo: "연기금·외국인 수급 흐름과 기관 동향을 정리 중입니다.",
+      leesoo: "고객 성향별 자산관리 총괄 방향을 잡고 있어요.",
+      kimyujin: "안정형·중립형·공격형 추천 포트폴리오 표를 만들고 있어요.",
+      namseohyun: "절세 포인트와 고객 예상 질문(FAQ) 답변을 정리 중입니다.",
+      choimangi: "과장된 표현은 없는지 금소법 기준으로 꼼꼼히 검수하고 있어요."
+    };
+
+    return {
+      staffId,
+      dept: STAFF_DEPT[staffId],
+      zoneId: STAFF_HOME_ZONE[staffId],
+      state: staffId === "choimangi" ? "review" : "working",
+      message: report.headline,
+      durationMs: 2200,
+      line: shortBubbles[staffId] || report.headline,
+      report
+    };
+  }
+
+  function buildChainSteps(eventSpec, selectedStaffIds, customInstruction) {
+    const requested =
+      Array.isArray(selectedStaffIds) && selectedStaffIds.length
+        ? selectedStaffIds.filter((id) => CANONICAL_STAFF_ORDER.includes(id))
+        : CANONICAL_STAFF_ORDER.slice();
 
     const ordered = CANONICAL_STAFF_ORDER.filter((id) => requested.includes(id));
     const activeIds = ordered.length ? ordered : CANONICAL_STAFF_ORDER.slice();
@@ -260,10 +438,9 @@
     const steps = [];
     for (let i = 0; i < activeIds.length; i += 1) {
       const currentId = activeIds[i];
-      const workSpec = buildStaffWorkSpec(currentId, eventSpec);
+      const workSpec = buildStaffWorkSpec(currentId, eventSpec, customInstruction);
       if (!workSpec) continue;
 
-      // 이전 직원이 다른 부서이거나 층이 다르면(또는 2F->1F 인계 시) 이전 직원이 현재 직원 자리로 걸어가 브리핑 인계
       if (i > 0) {
         const prevId = activeIds[i - 1];
         const prevDept = STAFF_DEPT[prevId];
@@ -275,45 +452,25 @@
             zoneId: STAFF_HOME_ZONE[currentId],
             state: "working",
             isHandoff: true,
-            message: `${STAFF_NAMES[currentId]}님에게 분석 결과 인계 브리핑`,
-            durationMs: 1500,
-            line: `${STAFF_NAMES[currentId]}님, ${DEPT_META[prevDept].name} 분석 데이터 패킷 넘깁니다. 다음 단계 진행해주세요!`
+            message: `${STAFF_NAMES[currentId]}님에게 분석 내용 전달`,
+            durationMs: 1300,
+            line: `${STAFF_NAMES[currentId]}님, 방금 정리한 분석 자료 전달드려요. 이어서 부탁드립니다!`
           });
         }
-      }
-
-      // 최만기(금소법 검수 담당)가 포함되어 있고 김유진 또는 이수가 함께 선택된 경우 금소법 반려->재작업 루프 포함
-      const pbWriterId = activeIds.includes("kimyujin")
-        ? "kimyujin"
-        : activeIds.includes("leesoo")
-        ? "leesoo"
-        : null;
-
-      if (currentId === "choimangi" && pbWriterId) {
-        workSpec.rework = {
-          staffId: pbWriterId,
-          dept: "pb",
-          zoneId: STAFF_HOME_ZONE[pbWriterId],
-          message: "금소법 검수 의견 반영 — 단정 표현 삭제 및 시나리오·원금손실 고지 명시",
-          durationMs: 2200,
-          line: `[PB ${STAFF_NAMES[pbWriterId]}] 단정적 표현 즉시 삭제하고 Base/Bear 시나리오 조건과 원금손실 고지문으로 수정 완료했습니다!`,
-          recheckLine: "[PB 최만기] 수정본 재검수 완료 — 금소법 적합성·원금손실 고지 전 항목 PASS입니다!"
-        };
       }
 
       steps.push(workSpec);
     }
 
-    // 마지막 완료 보고 스텝 (첫 번째 선택 직원 또는 정가연/이수가 대표 완료 보고)
     const reporterId = activeIds[0];
     steps.push({
       staffId: reporterId,
       dept: STAFF_DEPT[reporterId],
       zoneId: STAFF_HOME_ZONE[reporterId],
       state: "done",
-      message: "선택된 본부 연쇄 분석 및 리포트 완료 보고",
-      durationMs: 1900,
-      line: `대표님, [${eventSpec.category}] 지시하신 ${activeIds.length}명 에이전트 연쇄 작업 및 검수가 모두 완료되었습니다!`
+      message: "업무 보고서 제출 완료",
+      durationMs: 1600,
+      line: `지시하신 업무 분석을 마치고 '업무 보고' 창에 정리해 올렸습니다!`
     });
 
     return steps;
@@ -339,38 +496,41 @@
     const selectedStaffIds =
       Array.isArray(options.selectedStaffIds) && options.selectedStaffIds.length
         ? options.selectedStaffIds.slice()
-        : (input && Array.isArray(input.selectedStaffIds) && input.selectedStaffIds.length
-            ? input.selectedStaffIds.slice()
-            : CANONICAL_STAFF_ORDER.slice());
+        : input && Array.isArray(input.selectedStaffIds) && input.selectedStaffIds.length
+        ? input.selectedStaffIds.slice()
+        : CANONICAL_STAFF_ORDER.slice();
 
-    const effectiveSpec = {
-      ...preset,
-      title:
-        options.title ||
-        (customInstruction && customInstruction !== preset.instruction
-          ? customInstruction
-          : preset.title),
-      instruction: customInstruction || preset.instruction,
-      outputs: { ...(preset.outputs || {}), ...(options.outputs || {}) }
+    const effectiveTitle =
+      options.title ||
+      (customInstruction && customInstruction !== preset.instruction
+        ? customInstruction
+        : preset.title);
+
+    const steps = buildChainSteps(preset, selectedStaffIds, customInstruction);
+    const participantNames = selectedStaffIds.map((id) => STAFF_NAMES[id] || id).join(", ");
+
+    // 하위 호환용 부서별 요약 텍스트
+    const outputs = {
+      engineer: buildStructuredStaffReport("jeonggayeon", preset, customInstruction).headline,
+      ib: buildStructuredStaffReport("kimsangwoo", preset, customInstruction).headline,
+      trading: buildStructuredStaffReport("kimuijae", preset, customInstruction).headline,
+      wholesale: buildStructuredStaffReport("leejungmoo", preset, customInstruction).headline,
+      pb: buildStructuredStaffReport("leesoo", preset, customInstruction).headline
     };
-
-    const steps = buildChainSteps(effectiveSpec, selectedStaffIds);
-    const participantNames = selectedStaffIds.map((id) => STAFF_NAMES[id] || id).join(" → ");
 
     return {
       id: `KIS-${String(serial++).padStart(4, "0")}`,
       presetId: preset.id,
-      category: effectiveSpec.category,
-      badge: effectiveSpec.badge,
+      category: preset.category,
+      badge: preset.badge,
       selectedStaffIds,
-      dept: `참여 직원 (${selectedStaffIds.length}명): ${participantNames}`,
-      title: effectiveSpec.title,
-      instruction: effectiveSpec.instruction,
-      summary: effectiveSpec.summary,
-      metrics: { ...(effectiveSpec.metrics || {}) },
-      outputs: { ...(effectiveSpec.outputs || {}) },
+      dept: `담당: ${participantNames}`,
+      title: effectiveTitle,
+      instruction: customInstruction || preset.instruction,
+      summary: preset.summary,
+      outputs,
       completedDepts: [],
-      result: `${effectiveSpec.category} — ${selectedStaffIds.length}명 연쇄 대응 패키지 완성`,
+      result: `${selectedStaffIds.length}명 업무 보고 완료`,
       steps,
       stepIndex: -1,
       reworked: false,
@@ -390,41 +550,15 @@
     return makeEventTask(found, { selectedStaffIds });
   }
 
-  const AMBIENT_LINES = {
-    engineer: [
-      "DART/한은 실시간 파이프라인 지연 0.2초로 정상입니다.",
-      "KIS OpenAPI 시세 스트림 이상치 필터링 가동 중.",
-      "퀀트 팩터 시그널 패킷 스키마 검증 완료했습니다."
-    ],
-    ib: [
-      "이번 공급계약 공시, 매출 대비 9.4%라 밸류에이션 임팩트 큽니다.",
-      "AA- 회사채 발행 스프레드랑 WACC 민감도 업데이트했어요.",
-      "1차 소부장 벤더 CAPEX 조달 수요 점검 중입니다."
-    ],
-    trading: [
-      "국고채 3년/10년 커브 포지션 듀레이션 손익비 양호합니다.",
-      "99% 일간 VaR 한도 60% 이내로 안정적입니다.",
-      "반도체 바스켓 비중 +6%p 리밸런싱 시뮬레이션 완료."
-    ],
-    wholesale: [
-      "연기금 장기물 매수 문의가 들어오고 있습니다.",
-      "외국인 패시브 자금 유입 추정치 세일즈 노트에 반영했어요.",
-      "기관 CIO 모닝 콜 핵심 포인트 3선 준비됐습니다."
-    ],
-    pb: [
-      "고액자산가분들 금리 인하 후 채권·배당 비중 문의가 많네요.",
-      "성향별(안정/중립/공격) 포트폴리오 리밸런싱 표 점검 중입니다.",
-      "절세채권 세후 실질수익률 비교 시뮬레이션 준비했어요.",
-      "금소법 원금손실 고지 문구와 적합성 체크 완료했습니다."
-    ]
-  };
-
   window.KIS_EVENTS = {
     DEPT_META,
     CANONICAL_STAFF_ORDER,
+    STAFF_NAMES,
+    STAFF_ROLES,
+    STAFF_DEPT,
     MARKET_EVENT_PRESETS,
-    AMBIENT_LINES,
     classifyMarketEvent,
+    buildStructuredStaffReport,
     buildChainSteps,
     makeTask: makeEventTask,
     nextSample: nextPresetEvent,

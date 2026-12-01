@@ -1,178 +1,198 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1792 1024" width="1792" height="1024">
   <defs>
-    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0b1324"/>
-      <stop offset="100%" stop-color="#162238"/>
+    <!-- 부드럽고 따뜻한 배경 그라데이션 -->
+    <linearGradient id="outerBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3efea"/>
+      <stop offset="100%" stop-color="#e5dfd5"/>
     </linearGradient>
-    <linearGradient id="buildingFrame" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2b364a"/>
-      <stop offset="100%" stop-color="#1a2333"/>
+    <!-- 따뜻한 원목 마루 바닥 -->
+    <linearGradient id="warmWoodFloor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0bc8f"/>
+      <stop offset="100%" stop-color="#c69b68"/>
     </linearGradient>
-    <linearGradient id="floor2Wall" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#111c30"/>
-      <stop offset="100%" stop-color="#182742"/>
-    </linearGradient>
-    <linearGradient id="floor2Wood" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c9b497"/>
-      <stop offset="100%" stop-color="#ab9272"/>
-    </linearGradient>
-    <linearGradient id="floor1Wall" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1f2d42"/>
-      <stop offset="100%" stop-color="#273750"/>
-    </linearGradient>
-    <linearGradient id="floor1Marble" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#d8c3a5"/>
-      <stop offset="100%" stop-color="#b89d7a"/>
-    </linearGradient>
-    <linearGradient id="stairWall" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1e293b"/>
-      <stop offset="100%" stop-color="#0f172a"/>
-    </linearGradient>
-    <linearGradient id="tickerGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#060b16"/>
-      <stop offset="50%" stop-color="#0b1528"/>
-      <stop offset="100%" stop-color="#060b16"/>
-    </linearGradient>
+    <!-- 천장 조명 글로우 -->
+    <radialGradient id="warmLampGlow" cx="50%" cy="0%" r="70%">
+      <stop offset="0%" stop-color="#fff3c4" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#fff3c4" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
-  <!-- 외부 배경 -->
-  <rect width="1792" height="1024" fill="url(#bgSky)"/>
+  <!-- 바깥 배경 (따뜻한 베이지그레이 톤) -->
+  <rect width="1792" height="1024" fill="url(#outerBg)"/>
 
-  <!-- 빌딩 외곽 프레임 -->
-  <rect x="34" y="24" width="1724" height="972" rx="14" fill="url(#buildingFrame)" stroke="#475569" stroke-width="3"/>
+  <!-- 건물 외곽 콘크리트/우드 프레임 (첨부 레퍼런스 스타일) -->
+  <rect x="36" y="26" width="1720" height="968" rx="10" fill="#c7bfb6" stroke="#a69d93" stroke-width="3"/>
+  <!-- 상단 지붕 몰딩 -->
+  <rect x="28" y="18" width="1736" height="22" rx="5" fill="#9c9388"/>
 
-  <!-- ==================== 2F: DEALING, IB, ENGINEER, WHOLESALE FLOOR ==================== -->
-  <!-- 2F 벽면 (y: 48 ~ 450) -->
-  <rect x="56" y="48" width="1364" height="402" fill="url(#floor2Wall)"/>
-  <!-- 2F 바닥면 (y: 450 ~ 518) -->
-  <polygon points="56,450 1420,450 1420,518 56,518" fill="url(#floor2Wood)"/>
-  <line x1="56" y1="450" x2="1420" y2="450" stroke="#334155" stroke-width="3"/>
+  <!-- ==================== 2층 (2F): 4개 부서 파티션 공간 ==================== -->
+  <!-- 2F 부서 1: Engineer (정가연, x: 58 ~ 388) - 포근한 스카이베이지 톤 -->
+  <rect x="58" y="48" width="330" height="398" fill="#d9e4ec"/>
+  <ellipse cx="223" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
+  <rect x="78" y="64" width="142" height="26" rx="13" fill="#3b6ea5"/>
+  <text x="149" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · Engineer</text>
+  <line x1="170" y1="48" x2="170" y2="88" stroke="#64748b" stroke-width="2"/>
+  <path d="M154,96 C154,82 186,82 186,96 Z" fill="#5279a8"/>
+  <ellipse cx="170" cy="96" rx="14" ry="3" fill="#fef08a"/>
+  <line x1="295" y1="48" x2="295" y2="88" stroke="#64748b" stroke-width="2"/>
+  <path d="M279,96 C279,82 311,82 311,96 Z" fill="#5279a8"/>
+  <ellipse cx="295" cy="96" rx="14" ry="3" fill="#fef08a"/>
+  <!-- 벽면 화이트보드 & 퀀트 차트 보드 -->
+  <rect x="86" y="114" width="190" height="106" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="3"/>
+  <rect x="98" y="126" width="88" height="14" rx="3" fill="#dbeafe"/>
+  <text x="142" y="137" text-anchor="middle" fill="#1e40af" font-family="Pretendard, sans-serif" font-size="9.5" font-weight="800">AI · QUANT BOARD</text>
+  <polyline points="102,196 128,176 156,182 188,152 222,160 258,136" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+  <line x1="102" y1="204" x2="260" y2="204" stroke="#cbd5e1" stroke-width="2"/>
+  <!-- 아늑한 원목 책장 -->
+  <rect x="296" y="180" width="72" height="190" rx="4" fill="#9c7248" stroke="#7c5834" stroke-width="2"/>
+  <rect x="302" y="190" width="60" height="36" fill="#7c5834"/>
+  <rect x="306" y="196" width="9" height="28" fill="#ef4444"/><rect x="317" y="198" width="9" height="26" fill="#3b82f6"/><rect x="328" y="194" width="11" height="30" fill="#10b981"/><rect x="342" y="200" width="12" height="24" fill="#f59e0b"/>
+  <rect x="302" y="236" width="60" height="36" fill="#7c5834"/>
+  <rect x="308" y="242" width="11" height="28" fill="#6366f1"/><rect x="322" y="244" width="9" height="26" fill="#ec4899"/><rect x="334" y="240" width="12" height="30" fill="#eab308"/>
+  <rect x="302" y="282" width="60" height="36" fill="#7c5834"/>
+  <!-- 화분 -->
+  <rect x="74" y="336" width="26" height="32" rx="4" fill="#b45309"/>
+  <ellipse cx="87" cy="318" rx="20" ry="24" fill="#4d7c0f"/>
+  <ellipse cx="77" cy="324" rx="14" ry="18" fill="#65a30d"/>
+  <ellipse cx="97" cy="324" rx="14" ry="18" fill="#65a30d"/>
 
-  <!-- 2F 상단 증권사 전광판 티커 (Dealing Room LED Ticker) -->
-  <rect x="74" y="58" width="1328" height="38" rx="6" fill="url(#tickerGrad)" stroke="#1e3a5f" stroke-width="1.5"/>
-  <text x="94" y="82" fill="#38bdf8" font-family="Pretendard, monospace, sans-serif" font-size="14" font-weight="800">KIS MARKETS &amp; DEALING FLOOR (2F)</text>
-  <text x="410" y="82" fill="#4ade80" font-family="monospace, sans-serif" font-size="13.5" font-weight="700">KOSPI 2,684.50 ▲1.24%</text>
-  <text x="615" y="82" fill="#4ade80" font-family="monospace, sans-serif" font-size="13.5" font-weight="700">KOSDAQ 782.10 ▲0.85%</text>
-  <text x="820" y="82" fill="#f87171" font-family="monospace, sans-serif" font-size="13.5" font-weight="700">KTB 3Y 2.62% ▼18bp</text>
-  <text x="1010" y="82" fill="#f87171" font-family="monospace, sans-serif" font-size="13.5" font-weight="700">KTB 10Y 2.78% ▼12bp</text>
-  <text x="1205" y="82" fill="#fbbf24" font-family="monospace, sans-serif" font-size="13.5" font-weight="700">USD/KRW 1,394.5</text>
+  <!-- 파티션 벽 1 (Engineer | IB) -->
+  <rect x="388" y="48" width="14" height="398" fill="#b8afa6"/>
 
-  <!-- 2F 4개 본부 구역 유리 파티션 & 월 보드 -->
-  <!-- Bay 1: ENGINEER (정가연, x center ~286 = 16%) -->
-  <rect x="92" y="110" width="300" height="190" rx="10" fill="#0d1829" stroke="#2563eb" stroke-width="1.5" opacity="0.92"/>
-  <rect x="108" y="124" width="140" height="24" rx="5" fill="#1d4ed8"/>
-  <text x="178" y="140" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">ENGINEER · AI/QUANT</text>
-  <!-- 서버 랙 & 퀀트 파이프라인 월 그래픽 -->
-  <rect x="112" y="160" width="58" height="122" rx="4" fill="#09101d" stroke="#334155"/>
-  <circle cx="124" cy="174" r="3.5" fill="#22c55e"/><line x1="134" y1="174" x2="158" y2="174" stroke="#38bdf8" stroke-width="2"/>
-  <circle cx="124" cy="190" r="3.5" fill="#22c55e"/><line x1="134" y1="190" x2="158" y2="190" stroke="#38bdf8" stroke-width="2"/>
-  <circle cx="124" cy="206" r="3.5" fill="#38bdf8"/><line x1="134" y1="206" x2="158" y2="206" stroke="#64748b" stroke-width="2"/>
-  <circle cx="124" cy="222" r="3.5" fill="#22c55e"/><line x1="134" y1="222" x2="158" y2="222" stroke="#38bdf8" stroke-width="2"/>
-  <rect x="182" y="160" width="194" height="122" rx="6" fill="#07101e" stroke="#1e3a5f"/>
-  <polyline points="194,254 220,232 248,240 278,204 312,212 342,182 364,174" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
-  <text x="194" y="182" fill="#93c5fd" font-family="monospace, sans-serif" font-size="11">DART/BOK STREAM: ONLINE</text>
+  <!-- 2F 부서 2: IB (김상우, x: 402 ~ 732) - 따뜻한 세이지 민트베이지 톤 -->
+  <rect x="402" y="48" width="330" height="398" fill="#dce8e2"/>
+  <ellipse cx="567" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
+  <rect x="422" y="64" width="142" height="26" rx="13" fill="#2b7a78"/>
+  <text x="493" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · IB 기업금융</text>
+  <!-- 벽시계 & IB 딜 보드 -->
+  <circle cx="445" cy="138" r="20" fill="#ffffff" stroke="#475569" stroke-width="3"/>
+  <line x1="445" y1="138" x2="445" y2="125" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="445" y1="138" x2="455" y2="138" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+  <rect x="482" y="114" width="194" height="106" rx="6" fill="#ffffff" stroke="#84a59d" stroke-width="3"/>
+  <text x="498" y="138" fill="#0f766e" font-family="Pretendard, sans-serif" font-size="10.5" font-weight="800">ECM / DCM &amp; VALUATION</text>
+  <rect x="502" y="156" width="26" height="46" rx="2" fill="#2dd4bf"/>
+  <rect x="538" y="144" width="26" height="58" rx="2" fill="#0d9488"/>
+  <rect x="574" y="162" width="26" height="40" rx="2" fill="#5eead4"/>
+  <rect x="610" y="138" width="26" height="64" rx="2" fill="#0f766e"/>
+  <rect x="688" y="336" width="26" height="32" rx="4" fill="#b45309"/>
+  <ellipse cx="701" cy="318" rx="20" ry="24" fill="#3f6212"/>
 
-  <!-- Bay 2: IB (김상우, x center ~609 = 34%) -->
-  <rect x="424" y="110" width="300" height="190" rx="10" fill="#0d1b2a" stroke="#0891b2" stroke-width="1.5" opacity="0.92"/>
-  <rect x="440" y="124" width="160" height="24" rx="5" fill="#0e7490"/>
-  <text x="520" y="140" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">IB · 기업금융 ECM/DCM</text>
-  <rect x="442" y="160" width="264" height="122" rx="6" fill="#07131e" stroke="#155e75"/>
-  <text x="456" y="184" fill="#67e8f9" font-family="monospace, sans-serif" font-size="11.5" font-weight="700">DCF / WACC SENSITIVITY</text>
-  <rect x="458" y="200" width="34" height="64" fill="#06b6d4" opacity="0.7"/>
-  <rect x="506" y="186" width="34" height="78" fill="#22d3ee" opacity="0.85"/>
-  <rect x="554" y="172" width="34" height="92" fill="#38bdf8"/>
-  <rect x="602" y="194" width="34" height="70" fill="#0ea5e9" opacity="0.8"/>
-  <rect x="650" y="166" width="34" height="98" fill="#4ade80"/>
+  <!-- 파티션 벽 2 (IB | Trading) -->
+  <rect x="732" y="48" width="14" height="398" fill="#b8afa6"/>
 
-  <!-- Bay 3: TRADING (김의재, x center ~931 = 52%) -->
-  <rect x="756" y="110" width="300" height="190" rx="10" fill="#13162b" stroke="#7c3aed" stroke-width="1.5" opacity="0.92"/>
-  <rect x="772" y="124" width="168" height="24" rx="5" fill="#6d28d9"/>
-  <text x="856" y="140" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">TRADING · FICC &amp; EQUITY</text>
-  <rect x="774" y="160" width="264" height="122" rx="6" fill="#0b0d1c" stroke="#4c1d95"/>
-  <text x="788" y="184" fill="#c4b5fd" font-family="monospace, sans-serif" font-size="11.5" font-weight="700">YIELD CURVE &amp; VaR (99%)</text>
-  <path d="M790,256 Q850,210 910,202 T1022,174" fill="none" stroke="#a78bfa" stroke-width="3"/>
-  <path d="M790,266 Q850,236 910,226 T1022,204" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5,4"/>
+  <!-- 2F 부서 3: Trading (김의재, x: 746 ~ 1076) - 포근한 라벤더 웜톤 -->
+  <rect x="746" y="48" width="330" height="398" fill="#e6e0ee"/>
+  <ellipse cx="911" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
+  <rect x="766" y="64" width="148" height="26" rx="13" fill="#6c4fb0"/>
+  <text x="840" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · Trading 운용</text>
+  <line x1="960" y1="48" x2="960" y2="88" stroke="#64748b" stroke-width="2"/>
+  <path d="M944,96 C944,82 976,82 976,96 Z" fill="#6c4fb0"/>
+  <ellipse cx="960" cy="96" rx="14" ry="3" fill="#fef08a"/>
+  <rect x="774" y="114" width="214" height="106" rx="6" fill="#231f38" stroke="#8b5cf6" stroke-width="2.5"/>
+  <text x="790" y="136" fill="#c4b5fd" font-family="monospace, sans-serif" font-size="10.5" font-weight="700">KTB YIELD CURVE &amp; MP</text>
+  <path d="M790,196 Q845,156 900,162 T972,138" fill="none" stroke="#34d399" stroke-width="3"/>
+  <path d="M790,204 Q845,178 900,180 T972,162" fill="none" stroke="#f472b6" stroke-width="2.5" stroke-dasharray="4,3"/>
+  <rect x="1002" y="292" width="58" height="76" rx="4" fill="#9c7248" stroke="#7c5834" stroke-width="2"/>
 
-  <!-- Bay 4: WHOLESALE (이정무, x center ~1254 = 70%) -->
-  <rect x="1088" y="110" width="300" height="190" rx="10" fill="#1f1624" stroke="#e11d48" stroke-width="1.5" opacity="0.92"/>
-  <rect x="1104" y="124" width="174" height="24" rx="5" fill="#be123c"/>
-  <text x="1191" y="140" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">WHOLESALE · 기관세일즈</text>
-  <rect x="1106" y="160" width="264" height="122" rx="6" fill="#140c18" stroke="#881337"/>
-  <text x="1120" y="184" fill="#fda4af" font-family="monospace, sans-serif" font-size="11.5" font-weight="700">INSTITUTIONAL FLOW MAP</text>
-  <line x1="1122" y1="210" x2="1340" y2="210" stroke="#fb7185" stroke-width="8" stroke-linecap="round"/>
-  <line x1="1122" y1="234" x2="1290" y2="234" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/>
-  <line x1="1122" y1="258" x2="1315" y2="258" stroke="#4ade80" stroke-width="8" stroke-linecap="round"/>
+  <!-- 파티션 벽 3 (Trading | Wholesale) -->
+  <rect x="1076" y="48" width="14" height="398" fill="#b8afa6"/>
 
-  <!-- 2F 슬래브 구분선 -->
-  <rect x="44" y="516" width="1704" height="20" fill="#334155"/>
+  <!-- 2F 부서 4: Wholesale (이정무, x: 1090 ~ 1420) - 따뜻한 코랄·크림 톤 -->
+  <rect x="1090" y="48" width="330" height="398" fill="#f2dfd7"/>
+  <ellipse cx="1255" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
+  <rect x="1110" y="64" width="156" height="26" rx="13" fill="#d95d4e"/>
+  <text x="1188" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · Wholesale 홀세일</text>
+  <line x1="1310" y1="48" x2="1310" y2="88" stroke="#64748b" stroke-width="2"/>
+  <path d="M1294,96 C1294,82 1326,82 1326,96 Z" fill="#d95d4e"/>
+  <ellipse cx="1310" cy="96" rx="14" ry="3" fill="#fef08a"/>
+  <rect x="1116" y="114" width="214" height="106" rx="6" fill="#fffaf5" stroke="#e09f87" stroke-width="3"/>
+  <text x="1132" y="136" fill="#c2410c" font-family="Pretendard, sans-serif" font-size="10.5" font-weight="800">INSTITUTIONAL FLOW</text>
+  <rect x="1132" y="150" width="145" height="12" rx="6" fill="#fb7185"/>
+  <rect x="1132" y="170" width="115" height="12" rx="6" fill="#38bdf8"/>
+  <rect x="1132" y="190" width="165" height="12" rx="6" fill="#34d399"/>
+  <rect x="1368" y="336" width="26" height="32" rx="4" fill="#b45309"/>
+  <ellipse cx="1381" cy="318" rx="20" ry="24" fill="#4d7c0f"/>
 
-  <!-- ==================== 1F: KIS PRIVATE BANKING (PB) & WM CENTER ==================== -->
-  <!-- 1F 벽면 (y: 536 ~ 908) -->
-  <rect x="56" y="536" width="1364" height="372" fill="url(#floor1Wall)"/>
-  <!-- 1F 바닥면 (y: 908 ~ 978) -->
-  <polygon points="56,908 1420,908 1420,978 56,978" fill="url(#floor1Marble)"/>
-  <line x1="56" y1="908" x2="1420" y2="908" stroke="#475569" stroke-width="3"/>
+  <!-- 2F 원목 마루 바닥 (y: 368 ~ 486) -->
+  <rect x="58" y="368" width="1362" height="118" fill="url(#warmWoodFloor)"/>
+  <line x1="58" y1="368" x2="1420" y2="368" stroke="#a67c52" stroke-width="3"/>
+  <rect x="388" y="368" width="14" height="72" fill="#a89f96"/>
+  <rect x="732" y="368" width="14" height="72" fill="#a89f96"/>
+  <rect x="1076" y="368" width="14" height="72" fill="#a89f96"/>
 
-  <!-- 1F 상단 KIS PB 센터 브랜드 헤더 바 -->
-  <rect x="74" y="550" width="1328" height="38" rx="6" fill="#0f2922" stroke="#10b981" stroke-width="1.5"/>
-  <text x="96" y="574" fill="#6ee7b7" font-family="Pretendard, sans-serif" font-size="14" font-weight="800">1F KIS PRIVATE BANKING · WEALTH MANAGEMENT CENTER (PB 4인 전담 라운지)</text>
-  <text x="980" y="574" fill="#a7f3d0" font-family="Pretendard, sans-serif" font-size="12.5" font-weight="700">금소법 적합성·설명의무 준수 게이트 가동 중</text>
+  <!-- 2층 / 1층 슬래브 구조체 -->
+  <rect x="42" y="486" width="1708" height="24" fill="#b5aca2" stroke="#968d83" stroke-width="2"/>
 
-  <!-- 1F 4개 PB 프라이빗 부스 백월 -->
-  <!-- PB Booth 1: 이수 (x center ~16%) -->
-  <rect x="92" y="604" width="300" height="175" rx="10" fill="#132a26" stroke="#10b981" stroke-width="1.5"/>
-  <rect x="108" y="618" width="180" height="24" rx="5" fill="#059669"/>
-  <text x="198" y="634" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">PB SUITE 01 · 이수 (HNWI 총괄)</text>
-  <rect x="112" y="654" width="260" height="106" rx="6" fill="#0c1d1a" stroke="#065f46"/>
-  <text x="128" y="680" fill="#6ee7b7" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">초고액자산가·법인 종합자산배분</text>
-  <text x="128" y="704" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 안정형 / 중립형 / 공격형 MP 총괄</text>
-  <text x="128" y="726" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• VIP 리밸런싱 제안서 브리핑</text>
+  <!-- ==================== 1층 (1F): PB 프라이빗 뱅킹 라운지 (4인석) ==================== -->
+  <rect x="58" y="510" width="1362" height="340" fill="#efe9dd"/>
+  <rect x="58" y="510" width="1362" height="42" fill="#2e5a44"/>
+  <text x="86" y="536" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="14" font-weight="800">1F · KIS PRIVATE BANKING LOUNGE (PB 자산관리 본부 — 이수 · 김유진 · 남서현 · 최만기)</text>
+  <text x="1150" y="536" fill="#bbf7d0" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">VIP 자산배분 · 절세 · 연금 상담 라운지</text>
 
-  <!-- PB Booth 2: 김유진 (x center ~34%) -->
-  <rect x="424" y="604" width="300" height="175" rx="10" fill="#132a26" stroke="#10b981" stroke-width="1.5"/>
-  <rect x="440" y="618" width="196" height="24" rx="5" fill="#059669"/>
-  <text x="538" y="634" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">PB SUITE 02 · 김유진 (WM 포트폴리오)</text>
-  <rect x="444" y="654" width="260" height="106" rx="6" fill="#0c1d1a" stroke="#065f46"/>
-  <text x="460" y="680" fill="#6ee7b7" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">멀티에셋·ETF 포트폴리오 설계</text>
-  <text x="460" y="704" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 채권·배당·성장주 비중 리밸런싱</text>
-  <text x="460" y="726" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 시나리오별 기대수익·변동성 점검</text>
+  <ellipse cx="223" cy="560" rx="140" ry="85" fill="url(#warmLampGlow)"/>
+  <ellipse cx="567" cy="560" rx="140" ry="85" fill="url(#warmLampGlow)"/>
+  <ellipse cx="911" cy="560" rx="140" ry="85" fill="url(#warmLampGlow)"/>
+  <ellipse cx="1255" cy="560" rx="140" ry="85" fill="url(#warmLampGlow)"/>
 
-  <!-- PB Booth 3: 남서현 (x center ~52%) -->
-  <rect x="756" y="604" width="300" height="175" rx="10" fill="#132a26" stroke="#10b981" stroke-width="1.5"/>
-  <rect x="772" y="618" width="190" height="24" rx="5" fill="#059669"/>
-  <text x="867" y="634" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">PB SUITE 03 · 남서현 (절세·인컴)</text>
-  <rect x="776" y="654" width="260" height="106" rx="6" fill="#0c1d1a" stroke="#065f46"/>
-  <text x="792" y="680" fill="#6ee7b7" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">절세채권·금융소득종합과세 자문</text>
-  <text x="792" y="704" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 세후 실질수익률 &amp; 현금흐름 시뮬레이션</text>
-  <text x="792" y="726" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 고객 핵심 FAQ 3문 3답 스크립트</text>
+  <!-- 1F PB 부스 보드 & 낮은 우드 파티션 3개 -->
+  <rect x="92" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
+  <rect x="106" y="590" width="138" height="22" rx="5" fill="#2e6b4f"/>
+  <text x="175" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">PB 01 · 이수 (HNWI 총괄)</text>
+  <text x="108" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• 초고액자산가·법인 자산배분</text>
+  <text x="108" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• VIP 맞춤형 리밸런싱 제안</text>
 
-  <!-- PB Booth 4: 최만기 (x center ~70%) -->
-  <rect x="1088" y="604" width="300" height="175" rx="10" fill="#132a26" stroke="#10b981" stroke-width="1.5"/>
-  <rect x="1104" y="618" width="206" height="24" rx="5" fill="#0d9488"/>
-  <text x="1207" y="634" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">PB SUITE 04 · 최만기 (연금·금소법검수)</text>
-  <rect x="1108" y="654" width="260" height="106" rx="6" fill="#0c1d1a" stroke="#0f766e"/>
-  <text x="1124" y="680" fill="#5eead4" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">퇴직연금(IRP/DC) &amp; 금소법 게이트</text>
-  <text x="1124" y="704" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 원금손실 고지·단정적 표현 최종 검수</text>
-  <text x="1124" y="726" fill="#cbd5e1" font-family="Pretendard, sans-serif" font-size="11">• 부적합 권유 차단 및 재작업 판정</text>
+  <rect x="388" y="572" width="12" height="295" rx="4" fill="#a47c56" stroke="#85603f" stroke-width="1.5"/>
 
-  <!-- ==================== 우측 계단 & 엘리베이터 코어 (x: 1420 ~ 1736) ==================== -->
-  <rect x="1420" y="48" width="316" height="930" fill="url(#stairWall)" stroke="#334155" stroke-width="2"/>
-  <!-- 2F 복도 바닥 & 엘리베이터 -->
-  <rect x="1420" y="450" width="316" height="66" fill="#94a3b8"/>
-  <rect x="1604" y="250" width="104" height="200" rx="4" fill="#334155" stroke="#64748b" stroke-width="2"/>
-  <line x1="1656" y1="250" x2="1656" y2="450" stroke="#1e293b" stroke-width="2"/>
-  <rect x="1636" y="222" width="40" height="20" rx="4" fill="#0f172a"/>
-  <text x="1656" y="236" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="12" font-weight="800">2F</text>
+  <rect x="436" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
+  <rect x="450" y="590" width="154" height="22" rx="5" fill="#2e6b4f"/>
+  <text x="527" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">PB 02 · 김유진 (포트폴리오)</text>
+  <text x="452" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• 성향별(안정/중립/공격) MP</text>
+  <text x="452" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• 채권·배당·ETF 비중 설계</text>
 
-  <!-- 1F 복도 바닥 & 엘리베이터 -->
-  <rect x="1420" y="908" width="316" height="70" fill="#94a3b8"/>
-  <rect x="1604" y="708" width="104" height="200" rx="4" fill="#334155" stroke="#64748b" stroke-width="2"/>
-  <line x1="1656" y1="708" x2="1656" y2="908" stroke="#1e293b" stroke-width="2"/>
-  <rect x="1636" y="680" width="40" height="20" rx="4" fill="#0f172a"/>
-  <text x="1656" y="694" text-anchor="middle" fill="#10b981" font-family="monospace" font-size="12" font-weight="800">1F</text>
+  <rect x="732" y="572" width="12" height="295" rx="4" fill="#a47c56" stroke="#85603f" stroke-width="1.5"/>
 
-  <!-- 1F <-> 2F 연결 계단 그래픽 (x: 1435 ~ 1585) -->
-  <polyline points="1435,908 1465,840 1495,770 1525,700 1555,630 1580,516" fill="none" stroke="#cbd5e1" stroke-width="8" stroke-linecap="round"/>
-  <polyline points="1435,865 1580,475" fill="none" stroke="#38bdf8" stroke-width="2.5" opacity="0.6"/>
-  <text x="1510" y="600" text-anchor="middle" fill="#94a3b8" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">1F ↔ 2F 이동 계단</text>
+  <rect x="780" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
+  <rect x="794" y="590" width="146" height="22" rx="5" fill="#2e6b4f"/>
+  <text x="867" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">PB 03 · 남서현 (절세·인컴)</text>
+  <text x="796" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• 절세채권·종합과세 시뮬레이션</text>
+  <text x="796" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• 고객 핵심 FAQ 상담 스크립트</text>
+
+  <rect x="1076" y="572" width="12" height="295" rx="4" fill="#a47c56" stroke="#85603f" stroke-width="1.5"/>
+
+  <rect x="1124" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
+  <rect x="1138" y="590" width="156" height="22" rx="5" fill="#1f5f5b"/>
+  <text x="1216" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">PB 04 · 최만기 (연금·검수)</text>
+  <text x="1140" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• 퇴직연금(IRP/DC) 리밸런싱</text>
+  <text x="1140" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• 금소법 적합성·원금손실 고지 검수</text>
+
+  <!-- 1F 화분 장식 -->
+  <rect x="68" y="796" width="24" height="30" rx="4" fill="#b45309"/>
+  <ellipse cx="80" cy="778" rx="18" ry="22" fill="#4d7c0f"/>
+  <rect x="1382" y="796" width="24" height="30" rx="4" fill="#b45309"/>
+  <ellipse cx="1394" cy="778" rx="18" ry="22" fill="#4d7c0f"/>
+
+  <!-- 1F 원목 마루 바닥 (y: 826 ~ 968) -->
+  <rect x="58" y="826" width="1362" height="142" fill="url(#warmWoodFloor)"/>
+  <line x1="58" y1="826" x2="1420" y2="826" stroke="#a67c52" stroke-width="3"/>
+
+  <!-- ==================== 우측 계단 & 엘리베이터 홀 (x: 1420 ~ 1734) ==================== -->
+  <rect x="1420" y="48" width="314" height="920" fill="#e6dfd5" stroke="#b5aca2" stroke-width="3"/>
+  <rect x="1420" y="368" width="314" height="118" fill="#d5b28a"/>
+  <rect x="1592" y="168" width="112" height="200" rx="4" fill="#78716c" stroke="#57534e" stroke-width="3"/>
+  <line x1="1648" y1="168" x2="1648" y2="368" stroke="#44403c" stroke-width="2"/>
+  <rect x="1630" y="140" width="36" height="18" rx="4" fill="#292524"/>
+  <text x="1648" y="153" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="800">2F</text>
+
+  <rect x="1420" y="826" width="314" height="142" fill="#d5b28a"/>
+  <rect x="1592" y="626" width="112" height="200" rx="4" fill="#78716c" stroke="#57534e" stroke-width="3"/>
+  <line x1="1648" y1="626" x2="1648" y2="826" stroke="#44403c" stroke-width="2"/>
+  <rect x="1630" y="598" width="36" height="18" rx="4" fill="#292524"/>
+  <text x="1648" y="611" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="800">1F</text>
+
+  <!-- 아늑한 원목 계단 & 난간 (1F <-> 2F) -->
+  <polyline points="1434,826 1460,760 1486,695 1512,630 1538,565 1568,486" fill="none" stroke="#9c7248" stroke-width="10" stroke-linecap="round"/>
+  <polyline points="1434,780 1568,440" fill="none" stroke="#44403c" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="1460" y1="760" x2="1460" y2="715" stroke="#44403c" stroke-width="2.5"/>
+  <line x1="1512" y1="630" x2="1512" y2="585" stroke="#44403c" stroke-width="2.5"/>
+  <line x1="1560" y1="500" x2="1560" y2="455" stroke="#44403c" stroke-width="2.5"/>
 </svg>
