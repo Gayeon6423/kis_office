@@ -146,13 +146,14 @@ def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> di
         # console encoding. Force UTF-8 for the subprocess pipe reader so
         # non-ASCII responses do not crash the reader thread.
         env = {**os.environ, "HERMES_QUIET": "1", "PYTHONUTF8": "1"}
+        # 8인분 구조화 JSON 생성은 Copilot 응답 지연이 커서(360초+) 넉넉한 타임아웃을 둔다.
         proc = subprocess.run(
             ["hermes", "-p", "engineer", "-z", prompt],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=45,
+            timeout=360,
             env=env,
             check=False,
         )
@@ -182,7 +183,7 @@ def generate_market_chain_brief(event_text: str, use_hermes: bool = False) -> di
                 f"[hermes-copilot] 유효한 JSON 응답을 받지 못해 fallback 사용: {detail[:300]}"
             )
     except subprocess.TimeoutExpired:
-        print("[hermes-copilot] 응답 지연(45s 초과), fallback 사용")
+        print("[hermes-copilot] 응답 지연(120s 초과), fallback 사용")
     except Exception as exc:  # noqa: BLE001 - log and gracefully fall back
         print(f"[hermes-copilot] 호출 실패, fallback 사용: {exc}")
     return fallback

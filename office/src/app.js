@@ -1215,7 +1215,7 @@ async function triggerMarketEvent(input, options = {}) {
   setCommandUiBusy(true);
   log(
     "AI 분석 요청",
-    `GitHub Copilot에게 "${eventTextForAi}" 업무 분석을 요청했습니다. 잠시만 기다려 주세요...`,
+    `GitHub Copilot에게 "${eventTextForAi}" 업무 분석을 요청했습니다. 응답까지 최대 1~2분 정도 걸릴 수 있어요. 잠시만 기다려 주세요...`,
     "info"
   );
   renderDom();

@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 
 // Codex 대신 GitHub Copilot 기반(Hermes provider: copilot)으로 KIS 오피스
 // 8인 직원(Engineer·IB·Trading·Wholesale·PB 4인) 개별 업무 보고를 생성한다.
-export const COPILOT_TIMEOUT_MS = 45_000;
+// 8인분 구조화 JSON 생성은 Copilot 응답 지연이 커서(실측 5~40초+) 충분히 넉넉한 타임아웃을 둔다.
+export const COPILOT_TIMEOUT_MS = 120_000;
 
 // office/core/events.js의 CANONICAL_STAFF_ORDER와 동일한 8인 체계
 export const STAFF_META = {
