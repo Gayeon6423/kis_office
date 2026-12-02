@@ -1,5 +1,6 @@
 import http from "node:http";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateStaffReports, generateFinalReport, STAFF_ORDER, STAFF_ROSTER, agentLabel } from "./server/providers/copilotCli.js";
@@ -110,6 +111,13 @@ export async function handleRequest(req, res) {
         systemPrompt: body.systemPrompt || ""
       };
       await fs.writeFile(staffPromptsPath, JSON.stringify(all, null, 2), "utf8");
+      // Hermes Desktop 프로필(~/.hermes/profiles/<staffId>/SOUL.md) 및 로컬 profiles/<staffId>/SOUL.md 실시간 동기화
+      if (body.systemPrompt) {
+        const hermesSoul = path.join(os.homedir(), ".hermes", "profiles", staffId, "SOUL.md");
+        const repoSoul = path.join(rootDir, "profiles", staffId, "SOUL.md");
+        await fs.writeFile(hermesSoul, `${body.systemPrompt.trim()}\n`, "utf8").catch(() => {});
+        await fs.writeFile(repoSoul, `${body.systemPrompt.trim()}\n`, "utf8").catch(() => {});
+      }
       sendJson(res, 200, { status: "saved", staff: all[staffId] });
       return;
     }

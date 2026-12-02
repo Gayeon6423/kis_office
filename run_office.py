@@ -409,6 +409,18 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         STAGE_PROMPTS_PATH.write_text(
             json.dumps(all_staff, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        # Hermes Desktop 프로필(~/.hermes/profiles/<staff_id>/SOUL.md) 실시간 동기화
+        sys_prompt = (body.get("systemPrompt") or "").strip()
+        if sys_prompt:
+            for soul_target in [
+                Path.home() / ".hermes" / "profiles" / staff_id / "SOUL.md",
+                ROOT_DIR / "profiles" / staff_id / "SOUL.md",
+            ]:
+                try:
+                    if soul_target.parent.is_dir():
+                        soul_target.write_text(sys_prompt + "\n", encoding="utf-8")
+                except Exception:
+                    pass
         self._send_json(200, {"status": "saved", "staff": all_staff[staff_id]})
 
     def do_POST(self) -> None:
