@@ -60,12 +60,22 @@ def test_eight_agent_profiles_and_staff_images() -> None:
         assert (ROOT_DIR / "office" / "characters" / "singles_cut" / f"staff_{no}.png").is_file()
 
 
-def test_prompts_include_role_definitions_and_materials() -> None:
+@pytest.fixture()
+def fake_hermes_home(tmp_path, monkeypatch):
+    """가상 HERMES_HOME: 에이전트 프로필 디렉터리만 있으면 되고, 실제 ~/.hermes는 건드리지 않는다."""
+    for agent in AGENT_IDS:
+        (tmp_path / "profiles" / agent).mkdir(parents=True)
+    monkeypatch.setattr(run_office, "HERMES_HOME", tmp_path)
+    return tmp_path
+
+
+def test_prompts_and_final_report_materials() -> None:
     roster = run_office.load_roster()
-    prompt = run_office.build_staff_reports_prompt("하남 EDC 인프라 PF 신규 딜 접수", roster)
-    for s in roster:
-        assert f"### {s['id']} — {s['name']} ({s['role']})" in prompt
-    assert "D-22 사전협의" in prompt
+    risk = next(s for s in roster if s["id"] == "risk")
+    prompt = run_office.build_staff_report_prompt("하남 EDC 인프라 PF 신규 딜 접수", risk, roster)
+    assert "하남 EDC 인프라 PF 신규 딜 접수" in prompt and "심사·리스크관리부 (심사·한도 매니저)" in prompt
+    assert "디지털 (총괄 매니저)" in prompt, "teammates must be listed"
+    assert "D-22 사전협의" not in prompt, "role definition lives in the Hermes profile (SOUL.md), not in the prompt"
 
     reports = agent_reports(["digital", "risk"])
     final_prompt = run_office.build_final_report_prompt("x", reports, roster)
@@ -73,23 +83,61 @@ def test_prompts_include_role_definitions_and_materials() -> None:
     assert "에이전트별로 나열하지 말고" in final_prompt
 
 
-def test_staff_reports_use_selected_agents_and_validate(monkeypatch) -> None:
-    seen = {}
+def test_each_agent_runs_in_its_own_hermes_profile(monkeypatch, fake_hermes_home) -> None:
+    calls = []
 
-    def fake_run_hermes(prompt, normalize, label):
-        seen["prompt"] = prompt
-        return normalize(agent_reports(["digital", "risk"]))
+    def fake_run_hermes(prompt, normalize, label, profile):
+        calls.append(profile)
+        return normalize({"headline": f"{profile} 요약", "bullets": [f"{profile} 항목"]})
 
     monkeypatch.setattr(run_office, "run_hermes", fake_run_hermes)
     result = run_office.generate_staff_reports("업무", ["digital", "risk"], True)
     assert result["source"] == "hermes-copilot-live"
-    assert list(result["staffReports"]) == ["digital", "risk"]
-    assert "### ibpf" not in seen["prompt"]
+    assert sorted(result["staffReports"]) == ["digital", "risk"]
+    assert sorted(calls) == ["digital", "risk"]
+    assert "engineer" not in calls, "the removed 'engineer' profile must never be called"
 
-    monkeypatch.setattr(run_office, "run_hermes", lambda p, n, l: n(agent_reports(["digital"])))
-    broken = run_office.generate_staff_reports("업무", None, True)
-    assert broken == {"source": "template-fallback", "staffReports": None}
+    # 대시보드에서 수정한 시스템 프롬프트는 호출 전에 Hermes 프로필의 SOUL.md로 동기화된다.
+    digital = next(s for s in run_office.load_roster() if s["id"] == "digital")
+    assert (fake_hermes_home / "profiles" / "digital" / "SOUL.md").read_text(encoding="utf-8") == digital["systemPrompt"].strip() + "\n"
+
+
+def test_staff_reports_partial_failure_and_fallback(monkeypatch, fake_hermes_home) -> None:
+    def flaky(prompt, normalize, label, profile):
+        return None if profile == "risk" else normalize({"headline": "요약", "bullets": ["항목"]})
+
+    monkeypatch.setattr(run_office, "run_hermes", flaky)
+    partial = run_office.generate_staff_reports("업무", ["digital", "risk"], True)
+    assert partial["source"] == "hermes-copilot-live" and list(partial["staffReports"]) == ["digital"]
+
+    monkeypatch.setattr(run_office, "run_hermes", lambda p, n, l, profile: None)
+    assert run_office.generate_staff_reports("업무", ["digital"], True) == {"source": "template-fallback", "staffReports": None}
     assert run_office.generate_staff_reports("업무", None, False)["staffReports"] is None
+
+
+def test_missing_profile_is_reported_not_called(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setattr(run_office, "HERMES_HOME", tmp_path)
+    monkeypatch.setattr(run_office, "run_hermes", lambda *a: pytest.fail("must not call hermes without a profile"))
+    result = run_office.generate_staff_reports("업무", ["digital"], True)
+    assert result["source"] == "template-fallback"
+    assert "sync_hermes_profiles.py" in capsys.readouterr().out
+
+
+def test_profile_sync_script_matches_dashboard_roster() -> None:
+    """데스크탑 BOTS 동기화 스크립트가 대시보드 에이전트와 어긋나지 않는지 확인한다."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("sync_hermes_profiles", ROOT_DIR / "scripts" / "sync_hermes_profiles.py")
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+
+    assert sync.AGENT_IDS == STAFF_ORDER
+    assert set(sync.AGENT_COLOR) == set(AGENT_IDS)
+    assert not set(sync.LEGACY_PROFILES) & set(AGENT_IDS), "a current agent must never be deleted as legacy"
+    agents = sync.load_agents()
+    for agent_id, entry in agents.items():
+        assert entry["name"] and entry["role"] and (ROOT_DIR / "characters" / "singles_cut" / f"staff_{entry['no']}.png").is_file()
+        assert sync.soul_text(agent_id, entry).strip()
 
 
 def test_final_report_normalization() -> None:
@@ -106,7 +154,7 @@ def test_final_report_normalization() -> None:
     assert run_office.normalize_final_report({"title": "x", "executiveSummary": "y", "sections": [{"heading": "하나", "paragraphs": ["a"]}]}) is None
 
 
-def test_server_staff_prompt_and_two_stage_api(server_port, monkeypatch) -> None:
+def test_server_staff_prompt_and_two_stage_api(server_port, monkeypatch, fake_hermes_home) -> None:
     port = server_port
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
         health = json.loads(resp.read().decode("utf-8"))
@@ -150,7 +198,7 @@ def test_server_staff_prompt_and_two_stage_api(server_port, monkeypatch) -> None
         "sections": [{"heading": "개요", "paragraphs": ["문단"], "bullets": ["항목"]}, {"heading": "리스크", "paragraphs": ["문단"], "bullets": []}],
         "actionItems": [{"owner": "법무지원부", "task": "대조표 작성", "due": "D-1"}],
     }
-    monkeypatch.setattr(run_office, "run_hermes", lambda p, n, l: n(report))
+    monkeypatch.setattr(run_office, "run_hermes", lambda p, n, l, profile: n(report))
     final = post_json(
         port,
         "/api/final-report",

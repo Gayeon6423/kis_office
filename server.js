@@ -113,7 +113,7 @@ export async function handleRequest(req, res) {
       await fs.writeFile(staffPromptsPath, JSON.stringify(all, null, 2), "utf8");
       // Hermes Desktop 프로필(~/.hermes/profiles/<staffId>/SOUL.md) 및 로컬 profiles/<staffId>/SOUL.md 실시간 동기화
       if (body.systemPrompt) {
-        const hermesSoul = path.join(os.homedir(), ".hermes", "profiles", staffId, "SOUL.md");
+        const hermesSoul = path.join(process.env.HERMES_HOME || path.join(os.homedir(), ".hermes"), "profiles", staffId, "SOUL.md");
         const repoSoul = path.join(rootDir, "profiles", staffId, "SOUL.md");
         await fs.writeFile(hermesSoul, `${body.systemPrompt.trim()}\n`, "utf8").catch(() => {});
         await fs.writeFile(repoSoul, `${body.systemPrompt.trim()}\n`, "utf8").catch(() => {});

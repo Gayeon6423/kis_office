@@ -16,6 +16,7 @@ import mimetypes
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -26,6 +27,7 @@ REPORTS_DIR = ROOT_DIR / "reports"
 PORT = int(os.environ.get("KIS_OFFICE_PORT", "8795"))
 
 STAGE_PROMPTS_PATH = ROOT_DIR / "profiles" / "staff_prompts.json"
+HERMES_HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
 
 # 8인분 구조화 JSON 생성은 Copilot 응답이 실측 5~60초+ 걸리므로 넉넉한 타임아웃을 둔다.
 COPILOT_TIMEOUT_S = 120
@@ -74,19 +76,20 @@ def load_roster() -> list[dict]:
     return roster
 
 
-def build_staff_reports_prompt(event_text: str, roster: list[dict]) -> str:
-    definitions = "\n\n".join(f"### {s['id']} — {agent_label(s)}\n{s['systemPrompt']}" for s in roster)
-    skeleton = "{" + ",".join(f'"{s["id"]}":{{"headline":"...","bullets":["...","...","..."]}}' for s in roster) + "}"
+def build_staff_report_prompt(event_text: str, staff: dict, roster: list[dict]) -> str:
+    """에이전트 한 명에게 보내는 업무 요청.
+
+    역할 정의·판단 기준은 그 에이전트의 Hermes 프로필(SOUL.md)이 담고 있으므로 프롬프트에는 넣지 않는다.
+    헤르메스 데스크탑에서 같은 봇에게 같은 요청을 보낸 것과 동일하게 동작한다.
+    """
+    teammates = ", ".join(agent_label(s) for s in roster if s["id"] != staff["id"])
     return "\n".join(
         [
-            f"너는 한국투자증권(KIS) AI 가상오피스의 {len(roster)}개 에이전트 팀이다. 아래는 각 에이전트의 역할 정의서(소속·핵심 책임·판단 기준)다.",
-            definitions,
             f'대표가 지시한 업무: "{event_text}"',
-            "각 에이전트가 자신의 핵심 책임과 판단 기준에 따라 이 업무에서 실제로 수행한 작업 산출물을 작성하라.",
-            "다른 에이전트에게 넘기는 내용(수신자)과 판단 기준에 따라 확인한 사항을 반영하고, 가능하면 구체적인 항목·일정(D-22 등)·수치 가정을 담되 확인되지 않은 수치는 가정임을 밝혀라.",
-            f'아래 {len(roster)}개 키를 가진 순수 JSON 객체만 출력하라(코드펜스·머리말 금지). 각 값은 {{"headline":"한 줄 핵심 요약(한국어)","bullets":["세부 항목 3개, 각 1~2문장"]}} 형태다.',
+            f"너는 {agent_label(staff)}이다. 너의 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에서 네가 실제로 수행한 작업 산출물을 작성하라.",
+            f"함께 일하는 에이전트: {teammates}. 다른 에이전트에게 넘기는 내용(수신자)과 판단 기준에 따라 확인한 사항을 반영하고, 가능하면 구체적인 항목·일정(D-22 등)·수치 가정을 담되 확인되지 않은 수치는 가정임을 밝혀라.",
+            '아래 형식의 순수 JSON 객체 하나만 출력하라(코드펜스·머리말 금지): {"headline":"한 줄 핵심 요약(한국어)","bullets":["세부 항목 3개, 각 1~2문장"]}',
             "금소법 금지 표현(무조건·원금보장·100%확실)은 쓰지 않는다. AI 산출물은 초안이며 대표 승인 전 외부 발송이나 사내 시스템 등록은 하지 않는다.",
-            skeleton,
         ]
     )
 
@@ -104,8 +107,7 @@ def build_final_report_prompt(event_text: str, staff_reports: dict, roster: list
     )
     return "\n".join(
         [
-            f"너는 {agent_label(manager)}이다. 아래는 너의 역할 정의서다.",
-            manager["systemPrompt"],
+            f"너는 {agent_label(manager)}이다. 너의 역할 정의서(SOUL.md)에 따라 작성하라.",
             f'대표가 지시한 업무: "{event_text}"',
             "아래는 각 에이전트가 이 업무에서 작업한 산출물(근거 자료)이다.",
             materials,
@@ -141,6 +143,13 @@ def normalize_staff_reports(parsed, ids: list[str] | None = None) -> dict | None
             return None
         out[sid] = {"headline": report["headline"].strip(), "bullets": bullets}
     return out
+
+
+def normalize_staff_report(parsed) -> dict | None:
+    if not isinstance(parsed, dict) or not _is_text(parsed.get("headline")):
+        return None
+    bullets = _text_list(parsed.get("bullets"))
+    return {"headline": parsed["headline"].strip(), "bullets": bullets} if bullets else None
 
 
 def normalize_final_report(parsed) -> dict | None:
@@ -193,12 +202,12 @@ def build_hermes_env() -> dict:
     return env
 
 
-def run_hermes(prompt: str, normalize, label: str) -> dict | None:
+def run_hermes(prompt: str, normalize, label: str, profile: str) -> dict | None:
     """hermes를 실행해 JSON 응답을 파싱한다. 실패/타임아웃/형식 오류면 None (호출부가 템플릿으로 대체)."""
     try:
         env = build_hermes_env()
         proc = subprocess.run(
-            ["hermes", "-p", "engineer", "-z", prompt],
+            ["hermes", "-p", profile, "-z", prompt],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -225,29 +234,81 @@ def run_hermes(prompt: str, normalize, label: str) -> dict | None:
     return None
 
 
+def ensure_hermes_profile(staff: dict) -> bool:
+    """에이전트 프로필(~/.hermes/profiles/<id>)이 있는지 확인하고, 대시보드에서 수정한 프롬프트를 SOUL.md에 맞춰 둔다.
+
+    이렇게 해야 대시보드와 헤르메스 데스크탑의 봇이 항상 같은 역할 정의로 동작한다.
+    """
+    pdir = HERMES_HOME / "profiles" / staff["id"]
+    if not pdir.is_dir():
+        print(
+            f"[hermes-copilot] Hermes 프로필 '{staff['id']}'이(가) 없습니다. 먼저 실행하세요: "
+            ".venv/bin/python scripts/sync_hermes_profiles.py"
+        )
+        return False
+    prompt = (staff.get("systemPrompt") or "").strip()
+    if prompt:
+        desired = prompt + "\n"
+        soul = pdir / "SOUL.md"
+        try:
+            current = soul.read_text(encoding="utf-8") if soul.is_file() else None
+            if current != desired:
+                soul.write_text(desired, encoding="utf-8")
+        except OSError:
+            pass
+    return True
+
+
+def run_hermes_with_retry(prompt: str, normalize, label: str, profile: str, attempts: int = 2) -> dict | None:
+    """실패한 호출은 한 번 더 시도한다(일시적인 Copilot 지연·오류 대응)."""
+    for _ in range(attempts):
+        result = run_hermes(prompt, normalize, label, profile)
+        if result:
+            return result
+    return None
+
+
 def generate_staff_reports(event_text: str, staff_ids=None, use_hermes: bool = False) -> dict:
-    """1단계: 선택된 에이전트(기본 8명 전원)가 각자의 역할 정의서에 따라 작성한 업무 산출물."""
+    """1단계: 선택된 에이전트(기본 8명 전원)가 각자의 Hermes 프로필(= 헤르메스 데스크탑 봇)로 작성한 업무 산출물.
+
+    에이전트를 병렬로 호출하며, 응답을 받은 에이전트의 산출물만 돌려준다(나머지는 대시보드가 템플릿으로 채운다).
+    """
     if not use_hermes:
         return {"source": "template-fallback", "staffReports": None}
     requested = [sid for sid in STAFF_ORDER if isinstance(staff_ids, list) and sid in staff_ids]
     ids = requested or STAFF_ORDER
-    roster = [s for s in load_roster() if s["id"] in ids]
-    reports = run_hermes(
-        build_staff_reports_prompt(event_text, roster), lambda p: normalize_staff_reports(p, ids), "staff-reports"
-    )
+    roster = load_roster()
+    selected = [s for s in roster if s["id"] in ids]
+
+    def work(staff: dict):
+        if not ensure_hermes_profile(staff):
+            return staff["id"], None
+        return staff["id"], run_hermes_with_retry(
+            build_staff_report_prompt(event_text, staff, roster),
+            normalize_staff_report,
+            f"staff-report:{staff['id']}",
+            staff["id"],
+        )
+
+    with ThreadPoolExecutor(max_workers=len(selected) or 1) as pool:
+        reports = {sid: report for sid, report in pool.map(work, selected) if report}
     if reports:
         return {"source": "hermes-copilot-live", "staffReports": reports}
     return {"source": "template-fallback", "staffReports": None}
 
 
 def generate_final_report(event_text: str, staff_reports: dict, use_hermes: bool = False) -> dict:
-    """2단계: 디지털(총괄 매니저)이 에이전트 산출물을 자료로 하나의 통합 보고서를 작성."""
+    """2단계: 디지털(총괄 매니저)의 Hermes 프로필이 에이전트 산출물을 자료로 하나의 통합 보고서를 작성."""
     ids = [sid for sid in STAFF_ORDER if isinstance(staff_reports, dict) and sid in staff_reports]
     normalized = normalize_staff_reports(staff_reports, ids) if ids else None
     if not use_hermes or not normalized:
         return {"source": "template-fallback", "report": None}
-    report = run_hermes(
-        build_final_report_prompt(event_text, normalized, load_roster()), normalize_final_report, "final-report"
+    roster = load_roster()
+    manager = next((s for s in roster if s["id"] == "digital"), roster[0])
+    if not ensure_hermes_profile(manager):
+        return {"source": "template-fallback", "report": None}
+    report = run_hermes_with_retry(
+        build_final_report_prompt(event_text, normalized, roster), normalize_final_report, "final-report", manager["id"]
     )
     if report:
         return {"source": "hermes-copilot-live", "report": report}
@@ -413,7 +474,7 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         sys_prompt = (body.get("systemPrompt") or "").strip()
         if sys_prompt:
             for soul_target in [
-                Path.home() / ".hermes" / "profiles" / staff_id / "SOUL.md",
+                HERMES_HOME / "profiles" / staff_id / "SOUL.md",
                 ROOT_DIR / "profiles" / staff_id / "SOUL.md",
             ]:
                 try:

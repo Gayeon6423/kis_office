@@ -46,17 +46,24 @@ npm start   # http://localhost:8795
 npm test
 ```
 
-- `?live=1` 파라미터로 열면 `kanban_status.js`의 Hermes 칸반 상태를 5초마다 읽어 인계 애니메이션을 표시합니다. 칸반 assignee는 에이전트 id(`digital`, `ibpf`, `comprehensive`, `wholesale`, `retail`, `risk`, `legal`, `postmgmt`)를 쓰며, 이전 프로필명(`engineer`, `ib`, `trading`, `pb`)도 호환됩니다.
+- `?live=1` 파라미터로 열면 `kanban_status.js`의 Hermes 칸반 상태를 5초마다 읽어 인계 애니메이션을 표시합니다. 칸반 assignee는 에이전트 id(`digital`, `ibpf`, `comprehensive`, `wholesale`, `retail`, `risk`, `legal`, `postmgmt`)를 씁니다.
 
-### GitHub Copilot 연결 (Hermes)
-- 서버는 `hermes -p engineer -z "<프롬프트>"` 로 Copilot을 호출합니다. `engineer` 프로필은 `hermes -p engineer config set model.provider copilot` 으로 provider를 Copilot으로 설정해 둔 프로필입니다.
+### GitHub Copilot 연결 (Hermes) · 헤르메스 데스크탑과 동일 동작
+- 대시보드의 8개 에이전트(`digital`, `ibpf`, `comprehensive`, `wholesale`, `retail`, `risk`, `legal`, `postmgmt`)는 **같은 이름의 Hermes 프로필 = 헤르메스 데스크탑 BOTS**입니다. 서버는 에이전트마다 `hermes -p <id> -z "<업무 요청>"` 을 병렬로 호출하고, 통합 보고서는 `hermes -p digital` 이 작성합니다.
+- 역할 정의·판단 기준은 각 프로필의 `SOUL.md`(= 대시보드의 시스템 프롬프트)가 담고 있어서, 데스크탑에서 같은 봇에게 같은 요청을 보낸 것과 동일하게 동작합니다. 대시보드에서 프롬프트를 저장하면 `~/.hermes/profiles/<id>/SOUL.md`에도 즉시 반영됩니다.
+- **최초 1회(또는 프로필이 사라졌을 때)** 아래 명령으로 데스크탑 BOTS를 대시보드 기준으로 맞춥니다. 과거 버전 봇(정가연·이수 등)을 삭제하고, 8개 프로필을 만들고, `SOUL.md`·아바타·표시 이름을 동기화합니다. 몇 번 실행해도 결과가 같습니다.
+  ```bash
+  .venv/bin/python scripts/sync_hermes_profiles.py   # 또는 npm run sync-profiles
+  ```
+- 일부 에이전트가 실패(타임아웃 등)하면 한 번 재시도하고, 그래도 실패한 에이전트만 대시보드가 템플릿으로 채웁니다. 프로필이 없으면 서버 로그에 위 동기화 명령을 안내합니다.
 - Hermes는 활성 `gh` 계정의 토큰을 사용합니다. **Copilot 라이선스가 있는 계정이 git 푸시용 활성 계정과 다르면** 환경 변수 `KIS_COPILOT_GH_USER=<Copilot 계정명>`을 설정하세요. 서버가 해당 계정의 `gh auth token`을 hermes 프로세스에만 전달하며, 활성 계정은 바꾸지 않습니다.
 - Windows 한글 콘솔에서는 `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`을 권장합니다.
 
 ## 4. 디렉터리 구조
 
 - `profiles/<id>/SOUL.md` — 8개 에이전트 역할 정의서(소속·핵심 책임·판단 기준)
-- `profiles/staff_prompts.json` — 대시보드에서 수정하는 에이전트별 현재 프롬프트(AI 호출 시 사용)
+- `profiles/staff_prompts.json` — 대시보드에서 수정하는 에이전트별 현재 프롬프트(Hermes 프로필 `SOUL.md`와 동기화)
+- `scripts/sync_hermes_profiles.py` — 헤르메스 데스크탑 BOTS를 대시보드 에이전트 8명으로 맞추는 스크립트
 - `office/index.html`, `office/core/events.js`, `office/src/app.js`, `office/src/kanban_live.js` — 2층 오피스, 업무 연쇄, 업무 보고·업무 결과물 UI
 - `server.js`, `server/providers/copilotCli.js` — Node 서버와 2단계 Copilot 제공자 (`run_office.py`는 동일 기능의 Python 서버)
 - `reports/` — 서버가 저장한 통합 업무 보고서(Markdown, git 제외)

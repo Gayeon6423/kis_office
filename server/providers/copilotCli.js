@@ -1,6 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,22 +56,19 @@ export async function loadRoster() {
   );
 }
 
-export function buildStaffReportsPrompt(eventText, roster) {
-  const definitions = roster
-    .map((s) => `### ${s.id} — ${agentLabel(s)}\n${s.systemPrompt}`)
-    .join("\n\n");
-  const skeleton = `{${roster
-    .map((s) => `"${s.id}":{"headline":"...","bullets":["...","...","..."]}`)
-    .join(",")}}`;
+// 에이전트 한 명에게 보내는 업무 요청. 역할 정의·판단 기준은 그 에이전트의 Hermes 프로필(SOUL.md)이 담고 있으므로
+// 프롬프트에는 넣지 않는다 → 헤르메스 데스크탑에서 같은 봇에게 같은 요청을 보낸 것과 동일하게 동작한다.
+export function buildStaffReportPrompt(eventText, staff, roster) {
+  const teammates = roster
+    .filter((s) => s.id !== staff.id)
+    .map((s) => agentLabel(s))
+    .join(", ");
   return [
-    `너는 한국투자증권(KIS) AI 가상오피스의 ${roster.length}개 에이전트 팀이다. 아래는 각 에이전트의 역할 정의서(소속·핵심 책임·판단 기준)다.`,
-    definitions,
     `대표가 지시한 업무: "${eventText}"`,
-    "각 에이전트가 자신의 핵심 책임과 판단 기준에 따라 이 업무에서 실제로 수행한 작업 산출물을 작성하라.",
-    "다른 에이전트에게 넘기는 내용(수신자)과 판단 기준에 따라 확인한 사항을 반영하고, 가능하면 구체적인 항목·일정(D-22 등)·수치 가정을 담되 확인되지 않은 수치는 가정임을 밝혀라.",
-    `아래 ${roster.length}개 키를 가진 순수 JSON 객체만 출력하라(코드펜스·머리말 금지). 각 값은 {"headline":"한 줄 핵심 요약(한국어)","bullets":["세부 항목 3개, 각 1~2문장"]} 형태다.`,
-    "금소법 금지 표현(무조건·원금보장·100%확실)은 쓰지 않는다. AI 산출물은 초안이며 대표 승인 전 외부 발송이나 사내 시스템 등록은 하지 않는다.",
-    skeleton
+    `너는 ${agentLabel(staff)}이다. 너의 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에서 네가 실제로 수행한 작업 산출물을 작성하라.`,
+    `함께 일하는 에이전트: ${teammates}. 다른 에이전트에게 넘기는 내용(수신자)과 판단 기준에 따라 확인한 사항을 반영하고, 가능하면 구체적인 항목·일정(D-22 등)·수치 가정을 담되 확인되지 않은 수치는 가정임을 밝혀라.`,
+    '아래 형식의 순수 JSON 객체 하나만 출력하라(코드펜스·머리말 금지): {"headline":"한 줄 핵심 요약(한국어)","bullets":["세부 항목 3개, 각 1~2문장"]}',
+    "금소법 금지 표현(무조건·원금보장·100%확실)은 쓰지 않는다. AI 산출물은 초안이며 대표 승인 전 외부 발송이나 사내 시스템 등록은 하지 않는다."
   ].join("\n");
 }
 
@@ -86,8 +84,7 @@ export function buildFinalReportPrompt(eventText, staffReports, roster) {
   const schema =
     '{"title":"보고서 제목","executiveSummary":"경영진 요약 2~3문장","sections":[{"heading":"소제목","paragraphs":["문단"],"bullets":["항목"]}],"actionItems":[{"owner":"담당 에이전트명","task":"해야 할 일","due":"기한 또는 D-day 일정"}]}';
   return [
-    `너는 ${agentLabel(manager)}이다. 아래는 너의 역할 정의서다.`,
-    manager.systemPrompt,
+    `너는 ${agentLabel(manager)}이다. 너의 역할 정의서(SOUL.md)에 따라 작성하라.`,
     `대표가 지시한 업무: "${eventText}"`,
     "아래는 각 에이전트가 이 업무에서 작업한 산출물(근거 자료)이다.",
     materials,
@@ -113,6 +110,12 @@ export function normalizeStaffReports(parsed, ids = STAFF_ORDER) {
     out[id] = { headline: r.headline.trim(), bullets };
   }
   return out;
+}
+
+export function normalizeStaffReport(parsed) {
+  if (!parsed || typeof parsed !== "object" || !isText(parsed.headline)) return null;
+  const bullets = textList(parsed.bullets);
+  return bullets.length ? { headline: parsed.headline.trim(), bullets } : null;
 }
 
 export function normalizeFinalReport(parsed) {
@@ -146,7 +149,7 @@ async function buildHermesEnv() {
 }
 
 // hermes를 실행해 JSON 응답을 파싱한다. 실패/타임아웃/형식 오류면 null (호출부가 템플릿으로 대체)
-async function runHermes(prompt, { normalize, label, spawnImpl = spawn, timeoutMs = COPILOT_TIMEOUT_MS }) {
+async function runHermes(prompt, { profile, normalize, label, spawnImpl = spawn, timeoutMs = COPILOT_TIMEOUT_MS }) {
   const env = await buildHermesEnv();
   return new Promise((resolve) => {
     let stdout = "";
@@ -161,7 +164,7 @@ async function runHermes(prompt, { normalize, label, spawnImpl = spawn, timeoutM
     };
     let child;
     try {
-      child = spawnImpl("hermes", ["-p", "engineer", "-z", prompt], {
+      child = spawnImpl("hermes", ["-p", profile, "-z", prompt], {
         stdio: ["ignore", "pipe", "pipe"],
         env
       });
@@ -212,30 +215,76 @@ async function runHermes(prompt, { normalize, label, spawnImpl = spawn, timeoutM
   });
 }
 
-// 1단계: 선택된 에이전트(기본 8명 전원)가 각자의 역할 정의서에 따라 작성한 업무 산출물
+// 에이전트 프로필(~/.hermes/profiles/<id>)이 있는지 확인하고, 대시보드에서 수정한 시스템 프롬프트를 SOUL.md에 맞춰 둔다.
+// 이렇게 해야 대시보드와 헤르메스 데스크탑의 봇이 항상 같은 역할 정의로 동작한다.
+export async function ensureHermesProfile(staff, hermesHome = process.env.HERMES_HOME || path.join(os.homedir(), ".hermes")) {
+  const dir = path.join(hermesHome, "profiles", staff.id);
+  try {
+    await fs.access(dir);
+  } catch (_) {
+    console.error(
+      `[hermes-copilot] Hermes 프로필 '${staff.id}'이(가) 없습니다. 먼저 실행하세요: .venv/bin/python scripts/sync_hermes_profiles.py`
+    );
+    return false;
+  }
+  if (staff.systemPrompt) {
+    const soulPath = path.join(dir, "SOUL.md");
+    const desired = `${staff.systemPrompt.trim()}\n`;
+    let current = null;
+    try {
+      current = await fs.readFile(soulPath, "utf8");
+    } catch (_) {}
+    if (current !== desired) await fs.writeFile(soulPath, desired, "utf8").catch(() => {});
+  }
+  return true;
+}
+
+// 실패한 호출은 한 번 더 시도한다(일시적인 Copilot 지연·오류 대응).
+async function runHermesWithRetry(prompt, options, attempts = 2) {
+  for (let i = 0; i < attempts; i += 1) {
+    const result = await runHermes(prompt, options);
+    if (result) return result;
+  }
+  return null;
+}
+
+// 1단계: 선택된 에이전트(기본 8명 전원)가 각자의 Hermes 프로필(= 헤르메스 데스크탑 봇)로 작성한 업무 산출물.
+// 에이전트를 병렬로 호출하며, 응답을 받은 에이전트의 산출물만 돌려준다(나머지는 대시보드가 템플릿으로 채운다).
 export async function generateStaffReports({ eventText, staffIds, useHermes = false, spawnImpl = spawn, timeoutMs = COPILOT_TIMEOUT_MS }) {
   if (!useHermes) return { source: "template-fallback", staffReports: null };
   const requested = Array.isArray(staffIds) ? STAFF_ORDER.filter((id) => staffIds.includes(id)) : [];
   const ids = requested.length ? requested : STAFF_ORDER;
-  const roster = (await loadRoster()).filter((s) => ids.includes(s.id));
-  const staffReports = await runHermes(buildStaffReportsPrompt(eventText, roster), {
-    normalize: (p) => normalizeStaffReports(p, ids),
-    label: "staff-reports",
-    spawnImpl,
-    timeoutMs
-  });
-  return staffReports
+  const roster = await loadRoster();
+  const selected = roster.filter((s) => ids.includes(s.id));
+  const results = await Promise.all(
+    selected.map(async (staff) => {
+      if (!(await ensureHermesProfile(staff))) return [staff.id, null];
+      const report = await runHermesWithRetry(buildStaffReportPrompt(eventText, staff, roster), {
+        profile: staff.id,
+        normalize: normalizeStaffReport,
+        label: `staff-report:${staff.id}`,
+        spawnImpl,
+        timeoutMs
+      });
+      return [staff.id, report];
+    })
+  );
+  const staffReports = Object.fromEntries(results.filter(([, report]) => report));
+  return Object.keys(staffReports).length
     ? { source: "hermes-copilot-live", staffReports }
     : { source: "template-fallback", staffReports: null };
 }
 
-// 2단계: 디지털(총괄 매니저)이 에이전트 산출물을 자료로 하나의 통합 보고서를 작성
+// 2단계: 디지털(총괄 매니저)의 Hermes 프로필이 에이전트 산출물을 자료로 하나의 통합 보고서를 작성
 export async function generateFinalReport({ eventText, staffReports, useHermes = false, spawnImpl = spawn, timeoutMs = COPILOT_TIMEOUT_MS }) {
   const ids = STAFF_ORDER.filter((id) => staffReports && staffReports[id]);
   const normalizedInput = ids.length ? normalizeStaffReports(staffReports, ids) : null;
   if (!useHermes || !normalizedInput) return { source: "template-fallback", report: null };
   const roster = await loadRoster();
-  const report = await runHermes(buildFinalReportPrompt(eventText, normalizedInput, roster), {
+  const manager = roster.find((s) => s.id === "digital") || roster[0];
+  if (!(await ensureHermesProfile(manager))) return { source: "template-fallback", report: null };
+  const report = await runHermesWithRetry(buildFinalReportPrompt(eventText, normalizedInput, roster), {
+    profile: manager.id,
     normalize: normalizeFinalReport,
     label: "final-report",
     spawnImpl,

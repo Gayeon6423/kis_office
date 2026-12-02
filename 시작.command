@@ -9,4 +9,6 @@ if [ ! -d ".venv" ]; then
 fi
 
 source .venv/bin/activate
+# 헤르메스 데스크탑 BOTS를 대시보드 에이전트와 동일하게 맞춘다(멱등)
+.venv/bin/python scripts/sync_hermes_profiles.py || echo "[KIS Office] 프로필 동기화 실패 - hermes 설치를 확인하세요"
 exec .venv/bin/python run_office.py

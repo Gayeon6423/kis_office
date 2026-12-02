@@ -1,6 +1,7 @@
 import assert from "node:assert";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,7 @@ import { createKisOfficeServer } from "../../server.js";
 import {
   STAFF_ORDER,
   buildFinalReportPrompt,
-  buildStaffReportsPrompt,
+  buildStaffReportPrompt,
   generateFinalReport,
   generateStaffReports,
   loadRoster
@@ -16,6 +17,12 @@ import {
 
 // 이 테스트는 실제 Copilot/gh를 호출하지 않는다.
 delete process.env.KIS_COPILOT_GH_USER;
+// 가상 HERMES_HOME: 에이전트 프로필 디렉터리만 있으면 되고, 실제 ~/.hermes는 건드리지 않는다.
+const fakeHermesHome = fs.mkdtempSync(path.join(os.tmpdir(), "kis-hermes-home-"));
+process.env.HERMES_HOME = fakeHermesHome;
+for (const id of ["digital", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"]) {
+  fs.mkdirSync(path.join(fakeHermesHome, "profiles", id), { recursive: true });
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const officeRoot = path.resolve(__dirname, "..");
@@ -179,29 +186,61 @@ function fakeSpawn(output) {
 
 const roster = await loadRoster();
 const eventText = "하남 EDC 인프라 PF 신규 딜 접수";
-const staffPrompt = buildStaffReportsPrompt(eventText, roster);
-assert.ok(staffPrompt.includes(eventText));
-for (const s of roster) {
-  assert.ok(staffPrompt.includes(`### ${s.id} — ${s.name} (${s.role})`), `${s.id} definition missing in prompt`);
+const risk = roster.find((r) => r.id === "risk");
+const staffPrompt = buildStaffReportPrompt(eventText, risk, roster);
+assert.ok(staffPrompt.includes(eventText) && staffPrompt.includes("심사·리스크관리부 (심사·한도 매니저)"));
+assert.ok(staffPrompt.includes("디지털 (총괄 매니저)"), "teammates must be listed");
+assert.ok(!staffPrompt.includes("D-22 사전협의"), "role definition lives in the Hermes profile (SOUL.md), not in the prompt");
+
+// 에이전트마다 자기 Hermes 프로필(-p <id>)로 호출한다(헤르메스 데스크탑 봇과 동일한 경로).
+function reportFor(args) {
+  const id = args[1];
+  return JSON.stringify({ headline: `${id} 요약`, bullets: [`${id} 항목 1`, `${id} 항목 2`] });
 }
-assert.ok(staffPrompt.includes("D-22 사전협의"), "agent role definitions must be part of the prompt");
+function profileSpawn(failProfiles = []) {
+  const impl = (cmd, args, opts) => {
+    impl.calls.push({ cmd, args, opts });
+    const child = new EventEmitter();
+    child.stdout = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.stderr = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.kill = () => {};
+    setImmediate(() => {
+      if (failProfiles.includes(args[1])) {
+        child.stderr.emit("data", `Error: Profile '${args[1]}' does not exist`);
+        child.emit("close", 1);
+      } else {
+        child.stdout.emit("data", `머리말 ${reportFor(args)} 꼬리말`);
+        child.emit("close", 0);
+      }
+    });
+    return child;
+  };
+  impl.calls = [];
+  return impl;
+}
 
-const agentJson = (ids) =>
-  JSON.stringify(Object.fromEntries(ids.map((id) => [id, { headline: `${id} 요약`, bullets: [`${id} 항목 1`, `${id} 항목 2`] }])));
-
-// 선택된 에이전트만 생성
-const spawn1 = fakeSpawn(`머리말 ${agentJson(["digital", "risk"])} 꼬리말`);
+const spawn1 = profileSpawn();
 const stage1 = await generateStaffReports({ eventText, staffIds: ["digital", "risk"], useHermes: true, spawnImpl: spawn1 });
 assert.strictEqual(stage1.source, "hermes-copilot-live");
-assert.deepStrictEqual(Object.keys(stage1.staffReports), ["digital", "risk"]);
-assert.deepStrictEqual(spawn1.calls[0].args.slice(0, 3), ["-p", "engineer", "-z"]);
-assert.ok(!spawn1.calls[0].args[3].includes("### ibpf"), "unselected agents must not be in the prompt");
+assert.deepStrictEqual(Object.keys(stage1.staffReports).sort(), ["digital", "risk"]);
+assert.deepStrictEqual(spawn1.calls.map((c) => c.args.slice(0, 3)).sort(), [["-p", "digital", "-z"], ["-p", "risk", "-z"]]);
+assert.ok(!spawn1.calls.some((c) => c.args[1] === "engineer"), "the removed 'engineer' profile must never be called");
 
-// 형식이 틀리면(에이전트 누락) 템플릿 fallback
-const broken = await generateStaffReports({ eventText, useHermes: true, spawnImpl: fakeSpawn(agentJson(["digital"])) });
-assert.strictEqual(broken.source, "template-fallback");
-assert.strictEqual(broken.staffReports, null);
+// 일부 에이전트가 실패(프로필 없음 등)해도 나머지 산출물은 살린다. 전원 실패면 템플릿 fallback.
+const errBefore = console.error;
+console.error = () => {};
+const partial = await generateStaffReports({ eventText, staffIds: ["digital", "risk"], useHermes: true, spawnImpl: profileSpawn(["risk"]) });
+assert.strictEqual(partial.source, "hermes-copilot-live");
+assert.deepStrictEqual(Object.keys(partial.staffReports), ["digital"]);
+const allFail = await generateStaffReports({ eventText, staffIds: ["digital"], useHermes: true, spawnImpl: profileSpawn(["digital"]) });
+console.error = errBefore;
+assert.strictEqual(allFail.source, "template-fallback");
+assert.strictEqual(allFail.staffReports, null);
 assert.strictEqual((await generateStaffReports({ eventText, useHermes: false })).staffReports, null);
+
+// 대시보드에서 수정한 시스템 프롬프트는 호출 전에 Hermes 프로필의 SOUL.md로 동기화된다.
+const digitalSoul = fs.readFileSync(path.join(fakeHermesHome, "profiles", "digital", "SOUL.md"), "utf8");
+assert.strictEqual(digitalSoul, `${roster.find((r) => r.id === "digital").systemPrompt.trim()}\n`);
 
 // 통합 보고서: 산출물이 자료로 프롬프트에 들어가고, 형식이 맞는 응답만 채택
 const materials = stage1.staffReports;
@@ -217,7 +256,9 @@ const reportJson = JSON.stringify({
   ],
   actionItems: [{ owner: "심사·리스크관리부", task: "한도 산정", due: "D-22" }]
 });
-const final = await generateFinalReport({ eventText, staffReports: materials, useHermes: true, spawnImpl: fakeSpawn(reportJson) });
+const finalSpawn = fakeSpawn(reportJson);
+const final = await generateFinalReport({ eventText, staffReports: materials, useHermes: true, spawnImpl: finalSpawn });
+assert.deepStrictEqual(finalSpawn.calls[0].args.slice(0, 3), ["-p", "digital", "-z"]);
 assert.strictEqual(final.source, "hermes-copilot-live");
 assert.strictEqual(final.report.sections.length, 2);
 assert.deepStrictEqual(final.report.sections[1].bullets, []);
