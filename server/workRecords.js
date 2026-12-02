@@ -14,7 +14,7 @@ export const REQUEST_FILE = "업무요청_및_직원답변.md";
 export const REPORT_MD_FILE = "최종보고서.md";
 export const REPORT_DOCX_FILE = "최종보고서.docx";
 
-export const safeTaskId = (taskId) => String(taskId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60) || `KIS-${Date.now()}`;
+export const safeTaskId = (taskId) => String(taskId || "").replace(/[^0-9A-Za-z가-힣_-]/g, "").slice(0, 60) || `KIS-${Date.now()}`;
 
 const staffName = (id) => STAFF_ROSTER.find((s) => s.id === id)?.name || id;
 const label = (id) => { const staff = STAFF_ROSTER.find((s) => s.id === id); return staff ? agentLabel(staff) : id; };
@@ -90,7 +90,7 @@ export async function saveFinalReportFiles(taskId, report) {
   return { dir, docxPath };
 }
 
-const RECORD_ID = /^[A-Za-z0-9_-]{1,60}$/;
+export const RECORD_ID = /^[0-9A-Za-z가-힣_-]{1,60}$/;
 const readIfExists = async (file) => fs.readFile(file, "utf8").catch(() => "");
 
 async function recordSummary(id) {

@@ -255,6 +255,13 @@ try {
   const detail = await fetch(`http://127.0.0.1:${port}/api/records/KIS-TEST-03`).then((r) => r.json());
   assert.ok(detail.html.includes("<h2>업무 지시</h2>") && detail.requestHtml.includes("업무 요청"));
   assert.strictEqual((await fetch(`http://127.0.0.1:${port}/api/records/KIS-NOPE`)).status, 404);
+  const koreanId = "특판금리검토_20261202_152620";
+  assert.strictEqual(safeTaskId(`${koreanId}!/..`), koreanId);
+  await saveFinalReportFiles(koreanId, final.report);
+  const koreanDetail = await fetch(`http://127.0.0.1:${port}/api/records/${encodeURIComponent(koreanId)}`).then((r) => r.json());
+  assert.strictEqual(koreanDetail.id, koreanId);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${port}/api/report/${encodeURIComponent(koreanId)}.docx`)).status, 200);
+
   void recordSpawn;
   console.log("5. KIS Office server API & work records (request md + final md/docx): ok");
 } finally {

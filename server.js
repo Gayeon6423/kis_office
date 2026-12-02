@@ -239,18 +239,18 @@ export async function handleRequest(req, res) {
       sendJson(res, 200, { records: await listWorkRecords() });
       return;
     }
-    const recordMatch = url.pathname.match(/^\/api\/records\/([A-Za-z0-9_-]{1,60})$/);
+    const recordMatch = url.pathname.match(/^\/api\/records\/([^/]+)$/);
     if (req.method === "GET" && recordMatch) {
-      const record = await readWorkRecord(recordMatch[1]);
+      const record = await readWorkRecord(decodeURIComponent(recordMatch[1]));
       if (record) sendJson(res, 200, record);
       else sendJson(res, 404, { error: "not_found", message: "저장된 업무 기록이 없습니다." });
       return;
     }
 
-    const reportMatch = url.pathname.match(/^\/api\/report\/([A-Za-z0-9_-]{1,60})\.docx$/);
+    const reportMatch = url.pathname.match(/^\/api\/report\/([^/]+)\.docx$/);
     if (req.method === "GET" && reportMatch) {
       try {
-        const data = await fs.readFile(path.join(workRecordsDir(), safeTaskId(reportMatch[1]), REPORT_DOCX_FILE));
+        const data = await fs.readFile(path.join(workRecordsDir(), safeTaskId(decodeURIComponent(reportMatch[1])), REPORT_DOCX_FILE));
         res.writeHead(200, { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Length": data.length });
         res.end(data);
       } catch (_) {

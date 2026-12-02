@@ -653,6 +653,10 @@ def test_saved_records_are_listed_and_readable(server_port, tmp_path) -> None:
         "# [KIS-100] 업무 요청 및 직원 답변\n\n- 답변한 직원: 홀세일, 리테일(PB)\n\n## 업무 요청\n> 가상 금리 검토\n> 둘째 줄\n\n## 직원 답변\n### 홀세일\n본문\n", encoding="utf-8")
     (first / "최종보고서.md").write_text("# 특판 금리 검토\n\n## 결론\n- 방어형\n", encoding="utf-8")
     (first / "최종보고서.docx").write_bytes(b"PK")
+    korean = root / "특판금리검토_20261202_152620"
+    korean.mkdir()
+    (korean / "최종보고서.md").write_text("# 한글 폴더\n", encoding="utf-8")
+    (korean / "최종보고서.docx").write_bytes(b"PK")
     only_request = root / "KIS-200"
     only_request.mkdir()
     (only_request / "업무요청_및_직원답변.md").write_text("## 업무 요청\n> 요청만\n", encoding="utf-8")
@@ -660,7 +664,12 @@ def test_saved_records_are_listed_and_readable(server_port, tmp_path) -> None:
     (root / "KIS-EMPTY").mkdir()
 
     listing = json.loads(urllib.request.urlopen(f"{base}/api/records").read())["records"]
-    assert {item["id"] for item in listing} == {"KIS-100", "KIS-200"}
+    assert {item["id"] for item in listing} == {"KIS-100", "KIS-200", "특판금리검토_20261202_152620"}
+    from urllib.parse import quote
+    name = quote("특판금리검토_20261202_152620")
+    assert json.loads(urllib.request.urlopen(f"{base}/api/records/{name}").read())["title"] == "한글 폴더"
+    assert urllib.request.urlopen(f"{base}/api/report/{name}.docx").read(2) == b"PK"
+    assert run_office.safe_task_id("특판 금리/검토_20261202_152620!") == "특판금리검토_20261202_152620"
     by_id = {item["id"]: item for item in listing}
     assert by_id["KIS-100"]["title"] == "특판 금리 검토" and by_id["KIS-100"]["instruction"] == "가상 금리 검토\n둘째 줄"
     assert by_id["KIS-100"]["participants"] == ["홀세일", "리테일(PB)"] and by_id["KIS-100"]["hasDocx"] and by_id["KIS-100"]["hasReport"]

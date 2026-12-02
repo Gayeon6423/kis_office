@@ -807,7 +807,7 @@ function renderDeliverableBoard() {
     const optionsHtml = list
       .map((item, i) => {
         const label = item.saved
-          ? `저장 · ${item.generatedAt.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(item.report ? item.report.title : item.title)}`
+          ? `저장 · ${escapeHtml(item.id)} · ${escapeHtml(item.report ? item.report.title : item.title)}`
           : `${i === 0 ? "최신 · " : ""}${escapeHtml(item.id)} · ${escapeHtml(item.report ? item.report.title : item.title)}`;
         return `<option value="${escapeHtml(item.id)}">${label}</option>`;
       })
@@ -1752,6 +1752,13 @@ function setCommandUiBusy(isBusy) {
   els.aiErrors.querySelectorAll("button").forEach((button) => { button.disabled = isBusy; });
 }
 
+// 업무 기록 폴더 이름: {지시 요약 10자}_{연월일}_{시분초} (한국 시간)
+function makeRecordId(instruction) {
+  const iso = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
+  const summary = originalInstructionText(instruction).split("\n")[0].replace(/[^0-9A-Za-z가-힣]/g, "").slice(0, 10) || "업무";
+  return `${summary}_${iso.slice(0, 10).replace(/-/g, "")}_${iso.slice(11, 19).replace(/:/g, "")}`;
+}
+
 async function triggerMarketEvent(input, options = {}) {
   const chosenIds = options.selectedStaffIds || getOrderedSelectedStaffIds();
   const instruction = typeof input === "string" ? input : (input && input.instruction) || "";
@@ -1759,7 +1766,7 @@ async function triggerMarketEvent(input, options = {}) {
     showAiError([{ message: "업무를 맡길 에이전트를 한 명 이상 선택해주세요." }]);
     return null;
   }
-  const pendingTaskId = `KIS-${Date.now()}`;
+  const pendingTaskId = makeRecordId(instruction);
   const financialInputs = options.financialInputs || {};
 
   setCommandUiBusy(true);

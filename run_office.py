@@ -26,7 +26,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from attachment_text import AttachmentError, extract_attachments
 from finance_tools import calculate_finance, validate_finance_inputs
 from markdown_lite import markdown_to_html, strip_outer_fence, summarize_markdown, title_from_markdown, with_request
@@ -618,8 +618,11 @@ def work_records_dir() -> Path:
     return Path(os.environ.get("KIS_WORK_DIR") or ROOT_DIR / "work_records")
 
 
+RECORD_ID = r"[0-9A-Za-z가-힣_-]{1,60}"
+
+
 def safe_task_id(task_id) -> str:
-    return re.sub(r"[^a-zA-Z0-9_-]", "", str(task_id or ""))[:60] or f"KIS-{int(time.time() * 1000)}"
+    return re.sub(r"[^0-9A-Za-z가-힣_-]", "", str(task_id or ""))[:60] or f"KIS-{int(time.time() * 1000)}"
 
 
 def _now_iso() -> str:
@@ -721,7 +724,7 @@ def list_work_records() -> list[dict]:
         return []
     records = []
     for folder in root.iterdir():
-        if folder.is_dir() and re.fullmatch(r"[A-Za-z0-9_-]{1,60}", folder.name):
+        if folder.is_dir() and re.fullmatch(RECORD_ID, folder.name):
             summary = _record_summary(folder)
             if summary:
                 records.append({key: value for key, value in summary.items() if not key.startswith("_")})
@@ -729,7 +732,7 @@ def list_work_records() -> list[dict]:
 
 
 def read_work_record(task_id: str) -> dict | None:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", str(task_id)):
+    if not re.fullmatch(RECORD_ID, str(task_id)):
         return None
     folder = work_records_dir() / task_id
     summary = _record_summary(folder) if folder.is_dir() else None
@@ -856,18 +859,18 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         if pathname == "/api/records":
             self._send_json(200, {"records": list_work_records()})
             return
-        record_match = re.match(r"^/api/records/([A-Za-z0-9_-]{1,60})$", pathname)
+        record_match = re.match(r"^/api/records/([^/]+)$", pathname)
         if record_match:
-            record = read_work_record(record_match.group(1))
+            record = read_work_record(unquote(record_match.group(1)))
             if record is None:
                 self._send_json(404, {"error": "not_found", "message": "저장된 업무 기록이 없습니다."})
             else:
                 self._send_json(200, record)
             return
 
-        report_match = re.match(r"^/api/report/([A-Za-z0-9_-]{1,60})\.docx$", pathname)
+        report_match = re.match(r"^/api/report/([^/]+)\.docx$", pathname)
         if report_match:
-            docx_path = work_records_dir() / safe_task_id(report_match.group(1)) / REPORT_DOCX_FILE
+            docx_path = work_records_dir() / safe_task_id(unquote(report_match.group(1))) / REPORT_DOCX_FILE
             if not docx_path.is_file():
                 self._send_json(404, {"error": "not_found", "message": "저장된 Word 보고서가 없습니다. 서버가 재시작되면 기록이 사라질 수 있습니다."})
                 return
