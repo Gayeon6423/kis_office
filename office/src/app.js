@@ -498,6 +498,7 @@ function buildDeliverableFromTask(task) {
 
   const deliverable = {
     id: task.id,
+    requestId: task.requestId,
     title: task.title || task.instruction,
     instruction: task.instruction,
     sources,
@@ -1701,9 +1702,18 @@ if (els.downloadMdBtn) {
 }
 
 if (els.downloadWordBtn) {
-  els.downloadWordBtn.addEventListener("click", () => {
+  els.downloadWordBtn.addEventListener("click", async () => {
     const d = getSelectedDeliverable();
     if (!d || !d.report) return;
+    try {
+      const response = await fetch(`/api/report/${encodeURIComponent(d.requestId)}.docx`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      downloadBlob(`${d.id}_통합업무보고서.docx`, await response.blob(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      log("업무 결과물 다운로드", `${d.id} 통합 보고서를 Word(.docx) 파일로 저장했습니다.`, "success");
+      return;
+    } catch (error) {
+      log("Word 파일 대체 저장", `서버에 저장된 Word 파일을 받지 못해(${error.message}) 화면 내용으로 만든 Word 문서로 대신 저장합니다.`, "warn");
+    }
     const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="UTF-8" /><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--></head>
 <body>${buildDeliverableBodyMarkup(d)}</body></html>`;

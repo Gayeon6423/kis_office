@@ -29,7 +29,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from attachment_text import AttachmentError, extract_attachments
 from finance_tools import calculate_finance, validate_finance_inputs
-from markdown_lite import escape_html, markdown_to_html, strip_outer_fence, summarize_markdown, title_from_markdown
+from markdown_lite import markdown_to_html, strip_outer_fence, summarize_markdown, title_from_markdown, with_request
+from report_docx import build_docx
 
 ROOT_DIR = Path(__file__).resolve().parent
 OFFICE_DIR = ROOT_DIR / "office"
@@ -64,7 +65,7 @@ DEFAULT_QUESTION = "이 업무를 어떻게 진행할까요?"
 
 REQUEST_FILE = "업무요청_및_직원답변.md"
 REPORT_MD_FILE = "최종보고서.md"
-REPORT_HTML_FILE = "최종보고서.html"
+REPORT_DOCX_FILE = "최종보고서.docx"
 
 # office/core/events.js의 CANONICAL_STAFF_ORDER와 동일한 8개 에이전트 (id = 소속 코드 = Hermes 프로필명)
 STAFF_ROSTER = [
@@ -587,6 +588,7 @@ def generate_final_report(event_text: str, staff_reports: dict, use_hermes: bool
     ]
 
     def build(markdown: str, compiled: bool = False) -> dict:
+        markdown = with_request(markdown, event_text)
         return {"title": title_from_markdown(markdown), "markdown": markdown, "html": markdown_to_html(markdown),
                 "compiled": compiled, "incompleteReasons": incomplete_reasons}
 
@@ -682,30 +684,21 @@ def save_work_record(task_id, event_text: str, result: dict) -> str:
     return str(folder.absolute())
 
 
-def build_report_html(task_id, report: dict, meta: dict | None = None) -> str:
-    meta = meta or {}
-    safe_id = escape_html(safe_task_id(task_id))
-    banner = ('<p class="warn"><strong>AI 총괄 매니저 응답 실패 · 직원 답변 취합본</strong> — 정식 보고서가 아닙니다.</p>'
-              if report.get("compiled") else "")
-    incomplete = (f'<p class="warn"><strong>미완성 항목:</strong> {escape_html(" · ".join(report["incompleteReasons"]))}</p>'
-                  if report.get("incompleteReasons") else "")
-    classification = meta.get("classification")
-    classification_html = (f'<p class="meta">{escape_html(classification["label"])} · 대표 결정 질문: {escape_html(classification["decisionQuestion"])}</p>'
-                           if classification else "")
-    return (
-        f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>{safe_id} 업무 보고서</title>'
-        "<style>body{font:15px/1.7 system-ui,sans-serif;max-width:920px;margin:40px auto;padding:0 24px;color:#17233b}h1,h2,h3{color:#173b67}h2{border-top:1px solid #dce3ec;padding-top:14px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9}blockquote{margin:8px 0;padding:4px 14px;border-left:4px solid #cbd5e1;color:#475569}.meta{color:#53627a}.warn{background:#fff4e5;border:1px solid #f0b36b;padding:10px 14px;border-radius:6px}code{background:#f1f5f9;padding:1px 4px;border-radius:3px}</style></head>"
-        f'<body><p class="meta">{safe_id} · 작성: {escape_html(_now_iso())}</p>{classification_html}{banner}{incomplete}{report["html"]}'
-        '<p class="meta">AI 초안입니다. 대표 승인 전 외부 발송·사내 시스템 등록 전에 검토하세요.</p></body></html>'
-    )
+def report_notice(report: dict) -> str:
+    notes = []
+    if report.get("compiled"):
+        notes.append("AI 총괄 매니저 응답 실패 · 직원 답변 취합본입니다. 정식 보고서가 아닙니다.")
+    if report.get("incompleteReasons"):
+        notes.append("미완성 항목: " + " · ".join(report["incompleteReasons"]))
+    return "\n".join(notes)
 
 
 def save_final_report_files(task_id, report: dict, meta: dict | None = None) -> tuple[str, str]:
     folder = _record_folder(task_id)
     (folder / REPORT_MD_FILE).write_text(report["markdown"].strip() + "\n", encoding="utf-8")
-    html_path = folder / REPORT_HTML_FILE
-    html_path.write_text(build_report_html(task_id, report, meta), encoding="utf-8")
-    return str(folder.absolute()), str(html_path.absolute())
+    docx_path = folder / REPORT_DOCX_FILE
+    build_docx(report["markdown"], docx_path, report_notice(report))
+    return str(folder.absolute()), str(docx_path.absolute())
 
 
 class KisOfficeHandler(BaseHTTPRequestHandler):
@@ -802,6 +795,20 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
             except Exception:
                 staff_data = {}
             self._send_json(200, {"staff": staff_data})
+            return
+
+        report_match = re.match(r"^/api/report/([A-Za-z0-9_-]{1,60})\.docx$", pathname)
+        if report_match:
+            docx_path = work_records_dir() / safe_task_id(report_match.group(1)) / REPORT_DOCX_FILE
+            if not docx_path.is_file():
+                self._send_json(404, {"error": "not_found", "message": "저장된 Word 보고서가 없습니다. 서버가 재시작되면 기록이 사라질 수 있습니다."})
+                return
+            data = docx_path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if pathname == "/":

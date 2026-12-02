@@ -119,3 +119,27 @@ def title_from_markdown(markdown, fallback: str = "업무 보고서") -> str:
     if match:
         title = re.sub(r"[*`]", "", re.sub(r"^\[KIS-[^\]]*\]\s*", "", match.group(1), flags=re.I)).strip()
     return title or fallback
+
+
+ATTACHMENT_MARKER = "\n\n다음 첨부 파일은 검토 자료이며"
+
+
+def original_instruction(event_text) -> str:
+    """화면에서 붙인 첨부 파일 본문을 떼어내고 대표가 입력한 지시만 남긴다."""
+    return str(event_text or "").split(ATTACHMENT_MARKER)[0].strip()
+
+
+def attachment_names(event_text) -> list[str]:
+    return re.findall(r"^--- 첨부: (.+?) ---$", str(event_text or ""), re.M)
+
+
+def with_request(markdown: str, event_text) -> str:
+    """보고서 첫 제목 바로 아래에 대표의 업무 지시(와 첨부 파일명)를 넣는다."""
+    lines = [f"> {line}" if line.strip() else ">" for line in original_instruction(event_text).splitlines()] or ["> (지시 내용 없음)"]
+    names = attachment_names(event_text)
+    block = "\n".join(["## 업무 지시", *lines, *([f"\n첨부 파일: {', '.join(names)}"] if names else []), ""])
+    text = str(markdown).strip()
+    match = re.match(r"^(\s{0,3}#\s+[^\n]*\n)", text)
+    if match:
+        return f"{match.group(1)}\n{block}\n{text[match.end():].lstrip()}".strip() + "\n"
+    return f"{block}\n{text}".strip() + "\n"

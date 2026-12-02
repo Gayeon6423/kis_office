@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { generateStaffReports, generateFinalReport, sanitizeClassification, STAFF_ORDER } from "./server/providers/copilotCli.js";
-import { saveWorkRecord, saveFinalReportFiles } from "./server/workRecords.js";
+import { saveWorkRecord, saveFinalReportFiles, REPORT_DOCX_FILE, safeTaskId, workRecordsDir } from "./server/workRecords.js";
 
 const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -217,7 +217,7 @@ export async function handleRequest(req, res) {
       let saved = null;
       if (result.report) {
         try {
-          saved = await saveFinalReportFiles(taskId, result.report, { classification });
+          saved = await saveFinalReportFiles(taskId, result.report);
         } catch (error) {
           errors.push({ agent: null, code: "record_error", message: `보고서 저장 실패: ${error.message}` });
         }
@@ -227,11 +227,23 @@ export async function handleRequest(req, res) {
         eventText,
         source: result.source,
         report: result.report,
-        reportPath: saved?.htmlPath || null,
+        reportPath: saved?.docxPath || null,
         recordDir: saved?.dir || null,
         errors,
         discussion: []
       });
+      return;
+    }
+
+    const reportMatch = url.pathname.match(/^\/api\/report\/([A-Za-z0-9_-]{1,60})\.docx$/);
+    if (req.method === "GET" && reportMatch) {
+      try {
+        const data = await fs.readFile(path.join(workRecordsDir(), safeTaskId(reportMatch[1]), REPORT_DOCX_FILE));
+        res.writeHead(200, { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Length": data.length });
+        res.end(data);
+      } catch (_) {
+        sendJson(res, 404, { error: "not_found", message: "저장된 Word 보고서가 없습니다. 서버가 재시작되면 기록이 사라질 수 있습니다." });
+      }
       return;
     }
 

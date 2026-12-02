@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { calculateFinance, validateFinanceInputs } from "../financeTools.js";
-import { markdownToHtml, stripOuterFence, summarizeMarkdown, titleFromMarkdown } from "../markdown.js";
+import { markdownToHtml, stripOuterFence, summarizeMarkdown, titleFromMarkdown, withRequest } from "../markdown.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -487,9 +487,10 @@ export async function generateFinalReport({ eventText, staffReports, missingIds 
     ...(missingIds.length ? [`미응답 부서: ${roster.filter((s) => missingIds.includes(s.id)).map((s) => s.name).join(", ")}`] : []),
     ...incompletePhases.map(({ agent, phase }) => `${roster.find((s) => s.id === agent)?.name || agent}: ${phase === "synthesis" ? "대안 합성" : "상호 검토"} 미완료`)
   ];
-  const build = (markdown, extra = {}) => ({
-    title: titleFromMarkdown(markdown), markdown, html: markdownToHtml(markdown), compiled: false, incompleteReasons, ...extra
-  });
+  const build = (rawMarkdown, extra = {}) => {
+    const markdown = withRequest(rawMarkdown, eventText);
+    return { title: titleFromMarkdown(markdown), markdown, html: markdownToHtml(markdown), compiled: false, incompleteReasons, ...extra };
+  };
   if (!(await ensureHermesProfile(manager))) {
     const error = { agent: "project_manager", code: "profile_error", message: "AI 총괄 매니저 프로필이 없거나 동기화할 수 없습니다." };
     return { source: "compiled", report: build(compileAnswers({ roster, staffReports: reports, discussion, synthesis, missingIds, reason: error.message }), { compiled: true }), errors: [error] };

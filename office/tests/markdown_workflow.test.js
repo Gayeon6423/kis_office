@@ -15,7 +15,7 @@ import {
   parseClassification,
   sanitizeClassification
 } from "../../server/providers/copilotCli.js";
-import { markdownToHtml, stripOuterFence, summarizeMarkdown, titleFromMarkdown } from "../../server/markdown.js";
+import { markdownToHtml, stripOuterFence, summarizeMarkdown, titleFromMarkdown, withRequest } from "../../server/markdown.js";
 import { buildRequestMarkdown, safeTaskId } from "../../server/workRecords.js";
 
 // 이 테스트는 실제 Copilot/gh를 호출하지 않고, 업무 기록도 임시 폴더에만 쓴다.
@@ -233,13 +233,20 @@ try {
   const { saveWorkRecord, saveFinalReportFiles } = await import("../../server/workRecords.js");
   const dir = await saveWorkRecord("KIS-TEST-03", eventText, record);
   assert.deepStrictEqual(fs.readdirSync(dir), ["업무요청_및_직원답변.md"]);
-  const saved = await saveFinalReportFiles("KIS-TEST-03", final.report, { classification: stage1.classification });
-  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["업무요청_및_직원답변.md", "최종보고서.html", "최종보고서.md"].sort());
-  const reportHtml = fs.readFileSync(saved.htmlPath, "utf8");
-  assert.ok(reportHtml.includes("<h1>특판 금리 검토</h1>") && reportHtml.includes("미응답 부서: 법무지원부") && reportHtml.includes("KIS-TEST-03"));
-  assert.ok(fs.readFileSync(path.join(dir, "최종보고서.md"), "utf8").startsWith("# 특판 금리 검토"));
+  const saved = await saveFinalReportFiles("KIS-TEST-03", final.report);
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["업무요청_및_직원답변.md", "최종보고서.docx", "최종보고서.md"].sort());
+  assert.ok(saved.docxPath.endsWith("최종보고서.docx") && fs.readFileSync(saved.docxPath).subarray(0, 2).toString() === "PK");
+  const reportMd = fs.readFileSync(path.join(dir, "최종보고서.md"), "utf8");
+  assert.ok(reportMd.startsWith("# 특판 금리 검토\n\n## 업무 지시\n> 가상 특판 금리 25bp 인상 검토\n"));
+  assert.ok(final.report.markdown.indexOf("## 업무 지시") < final.report.markdown.indexOf("## 결론"));
+  assert.ok(final.report.html.includes("<h2>업무 지시</h2>") && final.report.html.includes("<blockquote>"));
+  const docxRes = await fetch(`http://127.0.0.1:${port}/api/report/KIS-TEST-03.docx`);
+  assert.strictEqual(docxRes.status, 200);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${port}/api/report/KIS-NOPE.docx`)).status, 404);
+  assert.ok(withRequest("본문", "지시\n\n다음 첨부 파일은 검토 자료이며 x\n--- 첨부: a.pdf ---\n비밀\n--- 첨부 끝 ---").includes("첨부 파일: a.pdf"));
+  assert.ok(!withRequest("본문", "지시\n\n다음 첨부 파일은 검토 자료이며 x\n--- 첨부: a.pdf ---\n비밀\n--- 첨부 끝 ---").includes("비밀"));
   void recordSpawn;
-  console.log("5. KIS Office server API & work records (request md + final md/html): ok");
+  console.log("5. KIS Office server API & work records (request md + final md/docx): ok");
 } finally {
   server.close();
 }

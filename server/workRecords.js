@@ -1,16 +1,17 @@
+import { spawn } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STAFF_ROSTER, agentLabel } from "./providers/copilotCli.js";
-import { escapeHtml } from "./markdown.js";
 
 // 업무 1건마다 work_records/<업무ID>/ 폴더를 만들어 서버를 껐다 켜도 기록이 남게 한다.
-//   업무요청_및_직원답변.md · 최종보고서.md · 최종보고서.html
+//   업무요청_및_직원답변.md · 최종보고서.md · 최종보고서.docx
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const workRecordsDir = () => process.env.KIS_WORK_DIR || path.join(rootDir, "work_records");
 export const REQUEST_FILE = "업무요청_및_직원답변.md";
 export const REPORT_MD_FILE = "최종보고서.md";
-export const REPORT_HTML_FILE = "최종보고서.html";
+export const REPORT_DOCX_FILE = "최종보고서.docx";
 
 export const safeTaskId = (taskId) => String(taskId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60) || `KIS-${Date.now()}`;
 
@@ -59,19 +60,31 @@ export async function saveWorkRecord(taskId, eventText, result) {
   return dir;
 }
 
-export function buildReportHtml(taskId, report, meta = {}) {
-  const banner = report.compiled
-    ? `<p class="warn"><strong>AI 총괄 매니저 응답 실패 · 직원 답변 취합본</strong> — 정식 보고서가 아닙니다.</p>`
-    : "";
-  const incomplete = report.incompleteReasons?.length ? `<p class="warn"><strong>미완성 항목:</strong> ${escapeHtml(report.incompleteReasons.join(" · "))}</p>` : "";
-  const classification = meta.classification ? `<p class="meta">${escapeHtml(meta.classification.label)} · 대표 결정 질문: ${escapeHtml(meta.classification.decisionQuestion)}</p>` : "";
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escapeHtml(safeTaskId(taskId))} 업무 보고서</title><style>body{font:15px/1.7 system-ui,sans-serif;max-width:920px;margin:40px auto;padding:0 24px;color:#17233b}h1,h2,h3{color:#173b67}h2{border-top:1px solid #dce3ec;padding-top:14px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9}blockquote{margin:8px 0;padding:4px 14px;border-left:4px solid #cbd5e1;color:#475569}.meta{color:#53627a}.warn{background:#fff4e5;border:1px solid #f0b36b;padding:10px 14px;border-radius:6px}code{background:#f1f5f9;padding:1px 4px;border-radius:3px}</style></head><body><p class="meta">${escapeHtml(safeTaskId(taskId))} · 작성: ${escapeHtml(new Date().toISOString())}</p>${classification}${banner}${incomplete}${report.html}<p class="meta">AI 초안입니다. 대표 승인 전 외부 발송·사내 시스템 등록 전에 검토하세요.</p></body></html>`;
+export function reportNotice(report) {
+  return [
+    report.compiled ? "AI 총괄 매니저 응답 실패 · 직원 답변 취합본입니다. 정식 보고서가 아닙니다." : "",
+    report.incompleteReasons?.length ? `미완성 항목: ${report.incompleteReasons.join(" · ")}` : ""
+  ].filter(Boolean).join("\n");
 }
 
-export async function saveFinalReportFiles(taskId, report, meta = {}) {
+// Word(.docx)는 python-docx로 만든다(첨부 파일 추출과 같은 .venv Python을 쓴다).
+function buildDocx(markdown, docxPath, notice) {
+  return new Promise((resolve, reject) => {
+    const python = fsSync.existsSync(path.join(rootDir, ".venv", "bin", "python")) ? path.join(rootDir, ".venv", "bin", "python") : "python3";
+    const child = spawn(python, [path.join(rootDir, "report_docx.py")], { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.stdin.on("error", () => {});
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`Word 변환 실패: ${stderr.trim().slice(-300)}`))));
+    child.stdin.end(JSON.stringify({ markdown, path: docxPath, notice }));
+  });
+}
+
+export async function saveFinalReportFiles(taskId, report) {
   const dir = await recordFolder(taskId);
   await fs.writeFile(path.join(dir, REPORT_MD_FILE), `${report.markdown.trim()}\n`, "utf8");
-  const htmlPath = path.join(dir, REPORT_HTML_FILE);
-  await fs.writeFile(htmlPath, buildReportHtml(taskId, report, meta), "utf8");
-  return { dir, htmlPath };
+  const docxPath = path.join(dir, REPORT_DOCX_FILE);
+  await buildDocx(report.markdown, docxPath, reportNotice(report));
+  return { dir, docxPath };
 }

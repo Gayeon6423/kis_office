@@ -90,3 +90,20 @@ export function titleFromMarkdown(markdown, fallback = "업무 보고서") {
   const match = String(markdown ?? "").match(/^\s{0,3}#\s+(.+?)\s*#*\s*$/m);
   return (match ? match[1].replace(/^\[KIS-[^\]]*\]\s*/i, "").replace(/[*`]/g, "").trim() : "") || fallback;
 }
+
+const ATTACHMENT_MARKER = "\n\n다음 첨부 파일은 검토 자료이며";
+
+// 화면에서 붙인 첨부 파일 본문을 떼어내고 대표가 입력한 지시만 남긴다.
+export const originalInstruction = (eventText) => String(eventText ?? "").split(ATTACHMENT_MARKER)[0].trim();
+
+export const attachmentNames = (eventText) => [...String(eventText ?? "").matchAll(/^--- 첨부: (.+?) ---$/gm)].map((match) => match[1]);
+
+// 보고서 첫 제목 바로 아래에 대표의 업무 지시(와 첨부 파일명)를 넣는다.
+export function withRequest(markdown, eventText) {
+  const lines = originalInstruction(eventText).split("\n").map((line) => (line.trim() ? `> ${line}` : ">"));
+  const names = attachmentNames(eventText);
+  const block = ["## 업무 지시", ...(originalInstruction(eventText) ? lines : ["> (지시 내용 없음)"]), ...(names.length ? [`\n첨부 파일: ${names.join(", ")}`] : []), ""].join("\n");
+  const text = String(markdown).trim();
+  const match = text.match(/^(\s{0,3}#\s+[^\n]*\n)/);
+  return `${match ? `${match[1]}\n${block}\n${text.slice(match[0].length).trimStart()}` : `${block}\n${text}`}`.trim() + "\n";
+}
