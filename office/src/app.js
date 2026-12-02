@@ -214,6 +214,7 @@ let liveProgress = null;
 let jobs = [];
 let viewJobId = null;
 let commandBusy = false;
+let resetEpoch = 0; // 초기화 시 증가시켜 진행 중이던 요청의 늦은 응답을 무시
 let deliverables = []; // 완료된 업무별 종합 '업무 결과물' 목록 (최신순)
 let savedRecords = []; // 서버 work_records/ 폴더에 저장된 지난 업무 기록(서버 재시작 후에도 조회)
 let selectedDeliverableId = null;
@@ -901,6 +902,7 @@ function advance(task, now) {
       );
       if (task.finalReportPromise) {
         const applyFinalResult = (result) => {
+          if (task.epoch !== undefined && task.epoch !== resetEpoch) return;
           deliverable.report = result.report || null;
           deliverable.reportSource = result.report ? (result.report.compiled ? "compiled" : "ai") : "error";
           if (result.report && !result.report.compiled) {
@@ -1752,7 +1754,6 @@ function setCommandUiBusy(isBusy) {
   const submitBtn = els.form?.querySelector("button[type=submit]");
   if (submitBtn) submitBtn.disabled = isBusy;
   if (els.attachments) els.attachments.disabled = isBusy;
-  if (els.reset) els.reset.disabled = isBusy;
   els.aiErrors.querySelectorAll("button").forEach((button) => { button.disabled = isBusy; });
 }
 
@@ -1773,6 +1774,7 @@ async function triggerMarketEvent(input, options = {}) {
   const pendingTaskId = makeRecordId(instruction);
   const financialInputs = options.financialInputs || {};
 
+  const epoch = resetEpoch;
   setCommandUiBusy(true);
   beginLiveProgress(chosenIds, instruction);
   let attachments;
@@ -1796,6 +1798,7 @@ async function triggerMarketEvent(input, options = {}) {
   renderDom();
 
   const result = await requestAiStaffReports(eventTextForAi, chosenIds, pendingTaskId, financialInputs);
+  if (epoch !== resetEpoch) return null;
   for (const note of result.notes || []) log("업무 진행 참고", note, "warn");
   for (const exchange of result.discussion || []) {
     log("업무 채널 · 답변", `${DEPT_LABEL[exchange.agent] || exchange.agent}: ${exchange.round1?.position || "미응답"}`, "info");
@@ -1848,6 +1851,7 @@ async function triggerMarketEvent(input, options = {}) {
   task.progressErrors = result.errors || [];
   task.progress = liveProgress;
   task.requestId = pendingTaskId;
+  task.epoch = epoch;
   task.classification = result.classification;
   task.discussion = result.discussion || [];
   task.synthesis = result.synthesis || null;
@@ -1877,6 +1881,8 @@ async function triggerMarketEvent(input, options = {}) {
 }
 
 function reset() {
+  resetEpoch += 1;
+  setCommandUiBusy(false);
   tasks = [];
   logs = [];
   submittedReports = [];
