@@ -461,6 +461,43 @@ def test_final_report_falls_back_to_compiled_answers(monkeypatch, fake_hermes_ho
     assert nop["source"] == "compiled" and nop["errors"][0]["code"] == "profile_error" and nop["report"]["compiled"]
 
 
+def test_shared_password_and_admin_prompt_edit(server_port, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("KIS_APP_PASSWORD", "0000")
+    monkeypatch.delenv("KIS_ADMIN_PASSWORD", raising=False)
+    base = f"http://127.0.0.1:{server_port}"
+
+    def call(path, method="GET", user_password=None, headers=None, body=None):
+        request = urllib.request.Request(base + path, method=method, data=body, headers=headers or {})
+        if user_password is not None:
+            request.add_header("Authorization", "Basic " + base64.b64encode(f"kis:{user_password}".encode()).decode())
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    assert call("/api/health") == 200
+    assert call("/api/staff") == 401 and call("/api/staff", user_password="1111") == 401
+    assert call("/api/staff", user_password="0000") == 200
+    put = {"method": "PUT", "user_password": "0000", "body": b'{"systemPrompt": "x"}'}
+    assert call("/api/staff/risk/prompt", **put) == 403, "배포 환경에서 관리자 비밀번호가 없으면 프롬프트 수정은 막힌다"
+    monkeypatch.setenv("KIS_ADMIN_PASSWORD", "admin-pw")
+    assert call("/api/staff/risk/prompt", headers={"X-Admin-Password": "wrong"}, **put) == 403
+    monkeypatch.setattr(run_office, "STAGE_PROMPTS_PATH", tmp_path / "staff_prompts.json")
+    monkeypatch.setattr(run_office, "ROOT_DIR", tmp_path)
+    assert call("/api/staff/risk/prompt", headers={"X-Admin-Password": "admin-pw"}, **put) == 200
+    assert "x" in (tmp_path / "staff_prompts.json").read_text(encoding="utf-8")
+
+
+def test_hermes_error_line_is_not_an_answer(monkeypatch) -> None:
+    monkeypatch.setattr(run_office, "build_hermes_env", lambda: {})
+    for output in ("API call failed after 3 retries: Connection error.", "HTTP 400: The requested model is not supported."):
+        monkeypatch.setattr(run_office.subprocess, "run", lambda *a, _o=output, **k: subprocess.CompletedProcess("hermes", 0, _o, ""))
+        assert run_office.run_hermes("x", "test", "risk")["error"]["code"] == "provider_error"
+    monkeypatch.setattr(run_office.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess("hermes", 0, "## 결론\n조건부 찬성", ""))
+    assert "value" in run_office.run_hermes("x", "test", "risk")
+
+
 def test_hermes_failures_and_debug(monkeypatch, capsys, fake_hermes_home) -> None:
     monkeypatch.setattr(run_office, "build_hermes_env", lambda: {})
     (fake_hermes_home / "profiles" / "risk" / "SOUL.md").write_text("가상 역할", encoding="utf-8")

@@ -1,0 +1,5 @@
+model:
+  default: gpt-4.1
+  provider: copilot
+  base_url: https://api.githubcopilot.com
+  api_mode: chat_completions

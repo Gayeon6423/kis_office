@@ -1218,18 +1218,32 @@ async function saveCurrentStaffPrompt() {
     els.promptSaveStatus.textContent = "저장 중...";
   }
 
+  const putPrompt = (adminPassword) => fetch(`/api/staff/${s.id}/prompt`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...(adminPassword ? { "X-Admin-Password": adminPassword } : {}) },
+    body: JSON.stringify({
+      id: s.id,
+      name: s.name,
+      dept: s.dept,
+      role: s.role,
+      systemPrompt: s.systemPrompt
+    })
+  });
   try {
-    const res = await fetch(`/api/staff/${s.id}/prompt`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: s.id,
-        name: s.name,
-        dept: s.dept,
-        role: s.role,
-        systemPrompt: s.systemPrompt
-      })
-    });
+    let res = await putPrompt(sessionStorage.getItem("kisAdminPassword"));
+    if (res.status === 403) {
+      const entered = window.prompt("프롬프트 수정은 관리자 비밀번호가 필요합니다. 관리자 비밀번호를 입력하세요.");
+      if (entered) {
+        res = await putPrompt(entered);
+        if (res.ok) sessionStorage.setItem("kisAdminPassword", entered);
+        else sessionStorage.removeItem("kisAdminPassword");
+      }
+      if (res.status === 403) {
+        if (els.promptSaveStatus) els.promptSaveStatus.textContent = "관리자 비밀번호가 없어 저장하지 못했습니다";
+        log("시스템 프롬프트 저장 실패", `${agentName(s)} 프롬프트는 관리자 비밀번호가 있어야 수정할 수 있습니다.`, "warn");
+        return;
+      }
+    }
     if (res.ok) {
       if (els.promptSaveStatus) {
         els.promptSaveStatus.textContent = `✓ ${s.name} 프롬프트 저장 완료`;

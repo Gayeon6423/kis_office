@@ -1,0 +1,17 @@
+# Render Blueprint. Render는 이 파일을 저장소 루트에서 찾는다. 이미지 빌드는 deploy/Dockerfile을 사용한다.
+services:
+  - type: web
+    name: kis-ai-office
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GH_TOKEN
+        sync: false
+      - key: KIS_APP_PASSWORD
+        sync: false
+      - key: KIS_ADMIN_PASSWORD
+        generateValue: true

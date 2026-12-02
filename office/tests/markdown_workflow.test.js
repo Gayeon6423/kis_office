@@ -130,6 +130,8 @@ const emptySpawn = fakeHermes({ empty: ["retail"] });
 const emptyResult = await quiet(() => generateStaffReports({ eventText, staffIds: ["retail"], useHermes: true, spawnImpl: emptySpawn }));
 assert.strictEqual(emptyResult.errors[0].code, "empty_response");
 assert.strictEqual(emptySpawn.calls.filter((call) => call.profile === "retail").length, 3);
+const providerError = await quiet(() => generateStaffReports({ eventText, staffIds: ["retail"], useHermes: true, spawnImpl: fakeHermes({ reply: () => "HTTP 400: The requested model is not supported." }) }));
+assert.strictEqual(providerError.errors[0].code, "provider_error", "Hermes가 종료코드 0으로 낸 오류 문장은 답변이 아니다");
 assert.strictEqual((await generateStaffReports({ eventText, useHermes: false })).source, "error");
 
 const originalLimit = WORKFLOW_SETTINGS.maxParticipants;

@@ -80,7 +80,11 @@ npm test
 - Hermes는 활성 `gh` 계정의 토큰을 사용합니다. **Copilot 라이선스가 있는 계정이 git 푸시용 활성 계정과 다르면** 환경 변수 `KIS_COPILOT_GH_USER=<Copilot 계정명>`을 설정하세요. 서버가 해당 계정의 `gh auth token`을 hermes 프로세스에만 전달하며, 활성 계정은 바꾸지 않습니다.
 - Windows 한글 콘솔에서는 `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`을 권장합니다.
 
-## 4. 디렉터리 구조
+## 4. 배포 (Render)
+
+`deploy/` 폴더와 루트의 `render.yaml`로 Docker 배포를 지원합니다. 공용 비밀번호(`KIS_APP_PASSWORD`)와 프롬프트 수정용 관리자 비밀번호(`KIS_ADMIN_PASSWORD`)를 사용하며, 절차와 무료 플랜 제약은 [`deploy/README.md`](deploy/README.md)를 참고하세요. 배포에는 Python 서버(`run_office.py`)를 사용합니다.
+
+## 5. 디렉터리 구조
 
 - `profiles/<id>/SOUL.md` — 8개 에이전트 역할 정의서(소속·핵심 책임·판단 기준)
 - `profiles/staff_prompts.json` — 대시보드에서 수정하는 에이전트별 현재 프롬프트(Hermes 프로필 `SOUL.md`와 동기화)

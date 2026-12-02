@@ -11,7 +11,9 @@ GitHub Copilot(Hermes)으로 업무 답변을 마크다운으로 작성하고, A
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import hmac
 import json
 import math
 import mimetypes
@@ -31,7 +33,24 @@ from markdown_lite import escape_html, markdown_to_html, strip_outer_fence, summ
 
 ROOT_DIR = Path(__file__).resolve().parent
 OFFICE_DIR = ROOT_DIR / "office"
-PORT = int(os.environ.get("KIS_OFFICE_PORT", "8795"))
+PORT = int(os.environ.get("KIS_OFFICE_PORT") or os.environ.get("PORT") or "8795")
+HOST = os.environ.get("KIS_OFFICE_HOST", "127.0.0.1")
+# Hermes는 API 오류를 종료코드 0과 한 줄 메시지로 출력하는 경우가 있어, 답변이 아닌 오류로 취급한다.
+HERMES_ERROR_LINE = re.compile(r"^(?:API call failed|HTTP [45]\d\d\b|Error:)[^\n]{0,300}$")
+_HERMES_SLOTS: threading.Semaphore | None = None
+_HERMES_SLOTS_LOCK = threading.Lock()
+
+
+def hermes_slots() -> threading.Semaphore | None:
+    """KIS_AI_CONCURRENCY가 양수면 동시에 실행하는 hermes 프로세스 수를 제한한다(메모리가 작은 서버용)."""
+    global _HERMES_SLOTS
+    limit = int(os.environ.get("KIS_AI_CONCURRENCY") or 0)
+    if limit <= 0:
+        return None
+    with _HERMES_SLOTS_LOCK:
+        if _HERMES_SLOTS is None:
+            _HERMES_SLOTS = threading.Semaphore(limit)
+    return _HERMES_SLOTS
 
 STAGE_PROMPTS_PATH = ROOT_DIR / "profiles" / "staff_prompts.json"
 WORKFLOWS = json.loads((ROOT_DIR / "profiles" / "workflows.json").read_text(encoding="utf-8"))
@@ -273,16 +292,23 @@ def run_hermes(prompt: str, label: str, profile: str, model: str | None = None) 
         command.extend(["-z", prompt])
         if usage_path:
             command.extend(["--usage-file", str(usage_path)])
-        proc = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            env=env,
-            check=False,
-        )
+        slots = hermes_slots()
+        if slots:
+            slots.acquire()
+        try:
+            proc = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                env=env,
+                check=False,
+            )
+        finally:
+            if slots:
+                slots.release()
         raw = proc.stdout or ""
         if proc.returncode != 0:
             detail = (proc.stderr or raw).strip()[:300]
@@ -290,6 +316,8 @@ def run_hermes(prompt: str, label: str, profile: str, model: str | None = None) 
         text = strip_outer_fence(raw)
         if not text:
             return {"error": {"code": "empty_response", "message": "응답 내용이 비어 있습니다."}}
+        if HERMES_ERROR_LINE.match(text):
+            return {"error": {"code": "provider_error", "message": f"AI 서비스 오류: {text[:300]}"}}
         return {"value": {"markdown": text}}
     except subprocess.TimeoutExpired as exc:
         raw = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
@@ -721,7 +749,38 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
 
         return write, lambda payload: write({"type": "result", "data": payload})
 
+    def _authorized(self) -> bool:
+        """KIS_APP_PASSWORD가 설정되면 모든 요청에 공용 비밀번호(Basic 인증)를 요구한다. /api/health는 예외."""
+        password = os.environ.get("KIS_APP_PASSWORD")
+        if not password or urlparse(self.path).path == "/api/health":
+            return True
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Basic "):
+            try:
+                supplied = base64.b64decode(header[6:]).decode("utf-8").partition(":")[2]
+                if hmac.compare_digest(supplied.encode("utf-8"), password.encode("utf-8")):
+                    return True
+            except (ValueError, UnicodeDecodeError):
+                pass
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="KIS AI Office", charset="UTF-8"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        body = "접속 비밀번호가 필요합니다.".encode("utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
+    def _admin_allowed(self) -> bool:
+        """공용 비밀번호를 쓰는 배포 환경에서는 프롬프트 수정에 별도 관리자 비밀번호(X-Admin-Password)를 요구한다."""
+        admin = os.environ.get("KIS_ADMIN_PASSWORD")
+        if not admin:
+            return not os.environ.get("KIS_APP_PASSWORD")
+        return hmac.compare_digest(self.headers.get("X-Admin-Password", "").encode("utf-8"), admin.encode("utf-8"))
+
     def do_GET(self) -> None:
+        if not self._authorized():
+            return
         parsed = urlparse(self.path)
         pathname = parsed.path or "/"
 
@@ -794,10 +853,15 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_PUT(self) -> None:
+        if not self._authorized():
+            return
         parsed = urlparse(self.path)
         m = re.match(r"^/api/staff/([a-z0-9_]+)/prompt$", parsed.path or "", re.I)
         if not m:
             self._send_json(405, {"error": "method_not_allowed"})
+            return
+        if not self._admin_allowed():
+            self._send_json(403, {"error": "admin_required", "message": "프롬프트 수정은 관리자 비밀번호가 필요합니다."})
             return
 
         staff_id = m.group(1)
@@ -834,6 +898,8 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         self._send_json(200, {"status": "saved", "staff": all_staff[staff_id]})
 
     def do_POST(self) -> None:
+        if not self._authorized():
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/api/extract-attachments":
             try:
@@ -951,14 +1017,14 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         )
 
 
-def create_server(port: int = PORT) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port), KisOfficeHandler)
+def create_server(port: int = PORT, host: str | None = None) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host or HOST, port), KisOfficeHandler)
 
 
 if __name__ == "__main__":
     srv = create_server(PORT)
     print("==========================================================")
-    print(f"  KIS AI 가상오피스 (Python venv): http://localhost:{PORT}")
+    print(f"  KIS AI 가상오피스 (Python venv): http://{HOST}:{PORT}")
     print("  에이전트: AI 총괄 매니저 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부")
     print("  모델 엔진: GitHub Copilot (Hermes Provider: copilot)")
     print("  업무 기록 폴더: work_records/")

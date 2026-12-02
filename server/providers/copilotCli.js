@@ -311,6 +311,10 @@ async function runHermes(prompt, { profile, label, spawnImpl = spawn, timeoutMs 
         return;
       }
       const text = stripOuterFence(stdout);
+      if (/^(?:API call failed|HTTP [45]\d\d\b|Error:)[^\n]{0,300}$/.test(text)) {
+        finish({ error: { code: "provider_error", message: `AI 서비스 오류: ${text.slice(0, 300)}` } });
+        return;
+      }
       finish(text ? { value: { markdown: text } } : { error: { code: "empty_response", message: "응답 내용이 비어 있습니다." } });
     });
   });
