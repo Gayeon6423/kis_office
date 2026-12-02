@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STAFF_ROSTER, agentLabel } from "./providers/copilotCli.js";
+import { markdownToHtml, titleFromMarkdown } from "./markdown.js";
 
 // 업무 1건마다 work_records/<업무ID>/ 폴더를 만들어 서버를 껐다 켜도 기록이 남게 한다.
 //   업무요청_및_직원답변.md · 최종보고서.md · 최종보고서.docx
@@ -87,4 +88,53 @@ export async function saveFinalReportFiles(taskId, report) {
   const docxPath = path.join(dir, REPORT_DOCX_FILE);
   await buildDocx(report.markdown, docxPath, reportNotice(report));
   return { dir, docxPath };
+}
+
+const RECORD_ID = /^[A-Za-z0-9_-]{1,60}$/;
+const readIfExists = async (file) => fs.readFile(file, "utf8").catch(() => "");
+
+async function recordSummary(id) {
+  const dir = path.join(workRecordsDir(), id);
+  const requestMd = await readIfExists(path.join(dir, REQUEST_FILE));
+  const reportMd = await readIfExists(path.join(dir, REPORT_MD_FILE));
+  if (!requestMd && !reportMd) return null;
+  const quoted = requestMd.match(/^## 업무 요청\n((?:>.*\n?)+)/m);
+  const participants = requestMd.match(/^- 답변한 직원: (.+)$/m);
+  const stats = await Promise.all([REQUEST_FILE, REPORT_MD_FILE].map((name) => fs.stat(path.join(dir, name)).then((stat) => stat.mtimeMs, () => 0)));
+  const hasDocx = await fs.access(path.join(dir, REPORT_DOCX_FILE)).then(() => true, () => false);
+  return {
+    summary: {
+      id,
+      title: reportMd ? titleFromMarkdown(reportMd, "") : "",
+      instruction: quoted ? quoted[1].trim().split("\n").map((line) => line.replace(/^>\s?/, "")).join("\n").trim() : "",
+      participants: participants && participants[1] !== "없음" ? participants[1].split(",").map((name) => name.trim()) : [],
+      createdAt: new Date(Math.max(...stats)).toISOString().replace(/\.\d+Z$/, "Z"),
+      hasReport: Boolean(reportMd),
+      hasDocx
+    },
+    reportMd,
+    requestMd
+  };
+}
+
+export async function listWorkRecords() {
+  let names = [];
+  try {
+    names = (await fs.readdir(workRecordsDir(), { withFileTypes: true })).filter((entry) => entry.isDirectory() && RECORD_ID.test(entry.name)).map((entry) => entry.name);
+  } catch (_) {}
+  const records = (await Promise.all(names.map(recordSummary))).filter(Boolean).map((record) => record.summary);
+  return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function readWorkRecord(id) {
+  if (!RECORD_ID.test(String(id))) return null;
+  const record = await recordSummary(id);
+  if (!record) return null;
+  return {
+    ...record.summary,
+    markdown: record.reportMd,
+    html: record.reportMd ? markdownToHtml(record.reportMd) : "",
+    requestMarkdown: record.requestMd,
+    requestHtml: record.requestMd ? markdownToHtml(record.requestMd) : ""
+  };
 }

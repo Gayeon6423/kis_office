@@ -215,6 +215,7 @@ let jobs = [];
 let viewJobId = null;
 let commandBusy = false;
 let deliverables = []; // 완료된 업무별 종합 '업무 결과물' 목록 (최신순)
+let savedRecords = []; // 서버 work_records/ 폴더에 저장된 지난 업무 기록(서버 재시작 후에도 조회)
 let selectedDeliverableId = null;
 let activeTaskTitle = "";
 let running = true;
@@ -633,6 +634,7 @@ function buildDiscussionMarkup(d) {
     <p>답변</p><pre style="${pre}">${escapeHtml(entry.round1?.markdown || "미응답")}</pre>
     ${entry.round2 ? `<p>상호 검토 후</p><pre style="${pre}">${escapeHtml(entry.round2.markdown)}</pre>` : ""}</article>`).join("");
   const synthesis = d.synthesis?.markdown ? `<article><b>종합금융본부 대안 합성</b><pre style="${pre}">${escapeHtml(d.synthesis.markdown)}</pre></article>` : "";
+  if (d.requestHtml) return `<details class="deliverable-doc__section"><summary><h4 style="display:inline">업무 요청·직원 답변 기록</h4></summary><div class="report-markdown">${d.requestHtml}</div></details>`;
   return entries || synthesis ? `<details class="deliverable-doc__section"><summary><h4 style="display:inline">토론 기록 (직원 답변·상호 검토)</h4></summary>${entries}${synthesis}</details>` : "";
 }
 
@@ -668,9 +670,60 @@ function buildDeliverableFromTask(task) {
   return deliverable;
 }
 
+// 이번 화면에서 만든 결과물 + 서버에 저장된 지난 기록(같은 업무는 한 번만)
+function allDeliverables() {
+  const live = new Set(deliverables.map((d) => d.requestId).filter(Boolean));
+  return [...deliverables, ...savedRecords.filter((record) => !live.has(record.requestId))];
+}
+
 function getSelectedDeliverable() {
-  if (!deliverables.length) return null;
-  return deliverables.find((d) => d.id === selectedDeliverableId) || deliverables[0];
+  const list = allDeliverables();
+  if (!list.length) return null;
+  return list.find((d) => d.id === selectedDeliverableId) || list[0];
+}
+
+function savedRecordToDeliverable(record) {
+  const when = new Date(record.createdAt);
+  return {
+    id: record.id, requestId: record.id, saved: true, loaded: false, loading: false, hasReport: record.hasReport,
+    title: record.title || record.instruction.split("\n")[0].slice(0, 40) || record.id,
+    instruction: record.instruction, sources: [], participantLabels: record.participants,
+    missingStaffIds: [], unselectedStaffIds: [], classification: null, discussion: [], synthesis: null,
+    calculations: [], guardrailFlags: [], report: null, reportSource: "saved", generatedAt: when
+  };
+}
+
+async function loadSavedRecords() {
+  try {
+    const response = await fetch("/api/records");
+    if (!response.ok) return;
+    const { records } = await response.json();
+    const known = new Map(savedRecords.map((item) => [item.id, item]));
+    savedRecords = records.map((record) => known.get(record.id) || savedRecordToDeliverable(record));
+    renderDeliverableBoard();
+  } catch (_) {}
+}
+
+async function ensureSavedLoaded(d) {
+  if (!d?.saved || d.loaded || d.loading) return;
+  d.loading = true;
+  try {
+    const response = await fetch(`/api/records/${encodeURIComponent(d.id)}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const record = await response.json();
+    d.requestHtml = record.requestHtml;
+    d.report = record.markdown
+      ? { title: record.title || d.title, markdown: record.markdown, html: record.html, compiled: record.markdown.includes("직원 답변 취합본"), incompleteReasons: [] }
+      : null;
+    d.noReport = !record.markdown;
+    d.loaded = true;
+  } catch (error) {
+    d.loadError = error.message;
+    d.loaded = true;
+  } finally {
+    d.loading = false;
+    renderDeliverableBoard();
+  }
 }
 
 function deliverableNotice(d) {
@@ -737,21 +790,29 @@ function downloadBlob(filename, content, mime) {
 function renderDeliverableBoard() {
   if (!els.deliverableBoard) return;
   const d = getSelectedDeliverable();
+  const list = allDeliverables();
+  if (d?.saved) ensureSavedLoaded(d);
 
   if (els.deliverableBadge) {
-    els.deliverableBadge.textContent = !deliverables.length
+    els.deliverableBadge.textContent = !list.length
       ? "대기 중"
       : deliverables.some((x) => x.reportSource === "pending")
       ? "통합 보고서 작성 중..."
       : deliverables.some((x) => x.reportSource === "error")
       ? `생성 실패 ${deliverables.filter((x) => x.reportSource === "error").length}건`
-      : `완료 ${deliverables.length}건`;
+      : `완료 ${deliverables.length}건${savedRecords.length ? ` · 저장 ${list.length - deliverables.length}건` : ""}`;
   }
   if (els.deliverableSelect) {
-    els.deliverableSelect.hidden = deliverables.length === 0;
-    els.deliverableSelect.innerHTML = deliverables
-      .map((item, i) => `<option value="${escapeHtml(item.id)}">${i === 0 ? "최신 · " : ""}${escapeHtml(item.id)} · ${escapeHtml(item.report ? item.report.title : item.title)}</option>`)
+    els.deliverableSelect.hidden = list.length === 0;
+    const optionsHtml = list
+      .map((item, i) => {
+        const label = item.saved
+          ? `저장 · ${item.generatedAt.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(item.report ? item.report.title : item.title)}`
+          : `${i === 0 ? "최신 · " : ""}${escapeHtml(item.id)} · ${escapeHtml(item.report ? item.report.title : item.title)}`;
+        return `<option value="${escapeHtml(item.id)}">${label}</option>`;
+      })
       .join("");
+    if (els.deliverableSelect.innerHTML !== optionsHtml) els.deliverableSelect.innerHTML = optionsHtml;
     if (d) els.deliverableSelect.value = d.id;
   }
   const ready = Boolean(d && d.report);
@@ -761,6 +822,14 @@ function renderDeliverableBoard() {
 
   if (!d) {
     els.deliverableBoard.innerHTML = `<p class="empty">업무 지시가 완료되면 각 에이전트의 작업 산출물을 자료로 AI 총괄 매니저가 하나로 종합한 <b>통합 업무 보고서</b>를 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>`;
+    return;
+  }
+  if (d.saved && !d.report) {
+    els.deliverableBoard.innerHTML = d.loadError
+      ? `<p class="empty">저장된 기록을 불러오지 못했습니다. (${escapeHtml(d.loadError)})</p>`
+      : d.noReport
+      ? `<div class="deliverable-doc"><p class="report-incomplete"><strong>최종 보고서가 저장되지 않은 업무입니다.</strong><br>직원 답변까지만 기록되었습니다.</p>${buildDiscussionMarkup(d)}</div>`
+      : `<p class="empty">저장된 기록을 불러오는 중입니다…</p>`;
     return;
   }
   if (!d.report) {
@@ -779,7 +848,7 @@ function renderDeliverableBoard() {
       <header class="deliverable-doc__head">
         <h3>[${escapeHtml(d.id)}] ${escapeHtml(r.title)} ${aiBadge}</h3>
         <small>작성: AI 총괄 매니저 · ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</small>
-        <small>참여 에이전트 ${d.sources.length}명: ${escapeHtml(d.participantLabels.join(", ") || "없음")}</small>
+        <small>참여 에이전트 ${d.saved ? d.participantLabels.length : d.sources.length}명: ${escapeHtml(d.participantLabels.join(", ") || "없음")}</small>
         <small>미응답: ${escapeHtml(d.missingStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음")}</small>
         ${d.classification ? `<small>업무 유형: ${escapeHtml(d.classification.label)} · 대표 결정 질문: ${escapeHtml(d.classification.decisionQuestion)}</small>` : ""}
       </header>
@@ -856,6 +925,7 @@ function advance(task, now) {
           }
           const allErrors = [...(task.progressErrors || []), ...(result.errors || [])];
           finishLiveProgress(allErrors, !result.report ? "failed" : allErrors.length ? "partial" : "done");
+          loadSavedRecords();
           setCommandUiBusy(false);
           renderDom();
         };
@@ -1947,6 +2017,7 @@ buildChars();
 renderStaffSelector();
 reset();
 selectStaffForManagement("project_manager");
+loadSavedRecords();
 loadServerStaffPrompts();
 requestAnimationFrame(frame);
 

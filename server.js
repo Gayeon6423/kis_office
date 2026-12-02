@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { generateStaffReports, generateFinalReport, sanitizeClassification, STAFF_ORDER } from "./server/providers/copilotCli.js";
-import { saveWorkRecord, saveFinalReportFiles, REPORT_DOCX_FILE, safeTaskId, workRecordsDir } from "./server/workRecords.js";
+import { saveWorkRecord, saveFinalReportFiles, REPORT_DOCX_FILE, safeTaskId, workRecordsDir, listWorkRecords, readWorkRecord } from "./server/workRecords.js";
 
 const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -232,6 +232,18 @@ export async function handleRequest(req, res) {
         errors,
         discussion: []
       });
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/records") {
+      sendJson(res, 200, { records: await listWorkRecords() });
+      return;
+    }
+    const recordMatch = url.pathname.match(/^\/api\/records\/([A-Za-z0-9_-]{1,60})$/);
+    if (req.method === "GET" && recordMatch) {
+      const record = await readWorkRecord(recordMatch[1]);
+      if (record) sendJson(res, 200, record);
+      else sendJson(res, 404, { error: "not_found", message: "저장된 업무 기록이 없습니다." });
       return;
     }
 

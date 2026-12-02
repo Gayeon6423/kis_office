@@ -642,3 +642,34 @@ def test_request_block_and_docx_builder(tmp_path) -> None:
     assert document.paragraphs[0].text == "주의" and any(p.text == "보고" and p.style.name.startswith("Heading") for p in document.paragraphs)
     assert document.tables[0].rows[1].cells[1].text == "D+1"
     assert any(p.text == "본문 강조 코드" for p in document.paragraphs)
+
+
+def test_saved_records_are_listed_and_readable(server_port, tmp_path) -> None:
+    base = f"http://127.0.0.1:{server_port}"
+    root = tmp_path / "work_records"
+    first = root / "KIS-100"
+    first.mkdir(parents=True)
+    (first / "업무요청_및_직원답변.md").write_text(
+        "# [KIS-100] 업무 요청 및 직원 답변\n\n- 답변한 직원: 홀세일, 리테일(PB)\n\n## 업무 요청\n> 가상 금리 검토\n> 둘째 줄\n\n## 직원 답변\n### 홀세일\n본문\n", encoding="utf-8")
+    (first / "최종보고서.md").write_text("# 특판 금리 검토\n\n## 결론\n- 방어형\n", encoding="utf-8")
+    (first / "최종보고서.docx").write_bytes(b"PK")
+    only_request = root / "KIS-200"
+    only_request.mkdir()
+    (only_request / "업무요청_및_직원답변.md").write_text("## 업무 요청\n> 요청만\n", encoding="utf-8")
+    (root / "not a record").mkdir()
+    (root / "KIS-EMPTY").mkdir()
+
+    listing = json.loads(urllib.request.urlopen(f"{base}/api/records").read())["records"]
+    assert {item["id"] for item in listing} == {"KIS-100", "KIS-200"}
+    by_id = {item["id"]: item for item in listing}
+    assert by_id["KIS-100"]["title"] == "특판 금리 검토" and by_id["KIS-100"]["instruction"] == "가상 금리 검토\n둘째 줄"
+    assert by_id["KIS-100"]["participants"] == ["홀세일", "리테일(PB)"] and by_id["KIS-100"]["hasDocx"] and by_id["KIS-100"]["hasReport"]
+    assert by_id["KIS-200"]["hasReport"] is False and by_id["KIS-200"]["participants"] == []
+
+    detail = json.loads(urllib.request.urlopen(f"{base}/api/records/KIS-100").read())
+    assert "<h2>결론</h2>" in detail["html"] and "직원 답변" in detail["requestHtml"] and detail["markdown"].startswith("# 특판")
+    assert json.loads(urllib.request.urlopen(f"{base}/api/records/KIS-200").read())["html"] == ""
+    for bad in ("KIS-NOPE", "..%2Fetc", "KIS-EMPTY"):
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(f"{base}/api/records/{bad}")
+        assert err.value.code == 404

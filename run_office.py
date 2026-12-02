@@ -690,6 +690,56 @@ def save_work_record(task_id, event_text: str, result: dict) -> str:
     return str(folder.absolute())
 
 
+def _record_summary(folder: Path) -> dict | None:
+    request_path, report_path = folder / REQUEST_FILE, folder / REPORT_MD_FILE
+    if not request_path.is_file() and not report_path.is_file():
+        return None
+    request_md = request_path.read_text(encoding="utf-8") if request_path.is_file() else ""
+    report_md = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
+    instruction = ""
+    match = re.search(r"^## 업무 요청\n((?:>.*\n?)+)", request_md, re.M)
+    if match:
+        instruction = "\n".join(re.sub(r"^>\s?", "", line) for line in match.group(1).strip().splitlines()).strip()
+    participants = re.search(r"^- 답변한 직원: (.+)$", request_md, re.M)
+    newest = max((path.stat().st_mtime for path in (request_path, report_path) if path.is_file()))
+    return {
+        "id": folder.name,
+        "title": title_from_markdown(report_md, "") if report_md else "",
+        "instruction": instruction,
+        "participants": [name.strip() for name in participants.group(1).split(",")] if participants and participants.group(1) != "없음" else [],
+        "createdAt": dt.datetime.fromtimestamp(newest, dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "hasReport": bool(report_md),
+        "hasDocx": (folder / REPORT_DOCX_FILE).is_file(),
+        "_reportMd": report_md,
+        "_requestMd": request_md,
+    }
+
+
+def list_work_records() -> list[dict]:
+    root = work_records_dir()
+    if not root.is_dir():
+        return []
+    records = []
+    for folder in root.iterdir():
+        if folder.is_dir() and re.fullmatch(r"[A-Za-z0-9_-]{1,60}", folder.name):
+            summary = _record_summary(folder)
+            if summary:
+                records.append({key: value for key, value in summary.items() if not key.startswith("_")})
+    return sorted(records, key=lambda item: item["createdAt"], reverse=True)
+
+
+def read_work_record(task_id: str) -> dict | None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", str(task_id)):
+        return None
+    folder = work_records_dir() / task_id
+    summary = _record_summary(folder) if folder.is_dir() else None
+    if not summary:
+        return None
+    report_md, request_md = summary.pop("_reportMd"), summary.pop("_requestMd")
+    return {**summary, "markdown": report_md, "html": markdown_to_html(report_md) if report_md else "",
+            "requestMarkdown": request_md, "requestHtml": markdown_to_html(request_md) if request_md else ""}
+
+
 def report_notice(report: dict) -> str:
     notes = []
     if report.get("compiled"):
@@ -801,6 +851,18 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
             except Exception:
                 staff_data = {}
             self._send_json(200, {"staff": staff_data})
+            return
+
+        if pathname == "/api/records":
+            self._send_json(200, {"records": list_work_records()})
+            return
+        record_match = re.match(r"^/api/records/([A-Za-z0-9_-]{1,60})$", pathname)
+        if record_match:
+            record = read_work_record(record_match.group(1))
+            if record is None:
+                self._send_json(404, {"error": "not_found", "message": "저장된 업무 기록이 없습니다."})
+            else:
+                self._send_json(200, record)
             return
 
         report_match = re.match(r"^/api/report/([A-Za-z0-9_-]{1,60})\.docx$", pathname)

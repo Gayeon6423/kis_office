@@ -245,6 +245,16 @@ try {
   assert.strictEqual((await fetch(`http://127.0.0.1:${port}/api/report/KIS-NOPE.docx`)).status, 404);
   assert.ok(withRequest("본문", "지시\n\n다음 첨부 파일은 검토 자료이며 x\n--- 첨부: a.pdf ---\n비밀\n--- 첨부 끝 ---").includes("첨부 파일: a.pdf"));
   assert.ok(!withRequest("본문", "지시\n\n다음 첨부 파일은 검토 자료이며 x\n--- 첨부: a.pdf ---\n비밀\n--- 첨부 끝 ---").includes("비밀"));
+  // 저장된 업무 기록 조회 API
+  fs.mkdirSync(path.join(workDir, "KIS-EMPTY"), { recursive: true });
+  const listing = (await fetch(`http://127.0.0.1:${port}/api/records`).then((r) => r.json())).records;
+  const savedRecord = listing.find((item) => item.id === "KIS-TEST-03");
+  assert.ok(savedRecord && savedRecord.hasReport && savedRecord.hasDocx && savedRecord.title === "특판 금리 검토");
+  assert.strictEqual(savedRecord.instruction, eventText);
+  assert.ok(!listing.some((item) => item.id === "KIS-EMPTY"), "빈 폴더는 기록으로 보지 않는다");
+  const detail = await fetch(`http://127.0.0.1:${port}/api/records/KIS-TEST-03`).then((r) => r.json());
+  assert.ok(detail.html.includes("<h2>업무 지시</h2>") && detail.requestHtml.includes("업무 요청"));
+  assert.strictEqual((await fetch(`http://127.0.0.1:${port}/api/records/KIS-NOPE`)).status, 404);
   void recordSpawn;
   console.log("5. KIS Office server API & work records (request md + final md/docx): ok");
 } finally {
