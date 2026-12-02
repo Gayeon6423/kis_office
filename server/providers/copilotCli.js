@@ -109,13 +109,13 @@ export function buildStaffReportPrompt(eventText, staff, roster, classification 
   return [
     `대표가 지시한 업무: "${eventText}"`,
     classification ? `대표의 최종 결정 질문: ${classification.decisionQuestion}` : "",
-    `너는 ${agentLabel(staff)}이다. 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에 대한 너의 부서 의견과 작업 결과를 작성하라.`,
+    `너는 ${agentLabel(staff)}이다. 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에서 네가 수행한 작업의 내용과 결과를 작성하라. 찬성·반대 같은 의견 표명이 아니라, 지시받은 업무를 실제로 처리한 내용(분석·계산·검토·정리 결과)을 쓴다.`,
     `함께 일하는 에이전트: ${teammates}.`,
     calculations.length ? `참고 계산(숫자를 바꾸지 말 것):\n${calculationLines(calculations)}` : "",
     notes.length ? `참고 주의사항(답변을 거부하지 말고 필요한 안내만 포함): ${notes.join(" / ")}` : "",
     fundingCriteria,
     "지시문에 없는 시장·고객·딜 데이터는 조회한 것처럼 쓰지 말고 가정이라고 밝혀라.",
-    "마크다운으로 자유롭게 쓰되 다음 구성을 권장한다(코드펜스 금지): `## 결론`(찬성·조건부 찬성·반대·보류 중 하나를 포함한 1~2문장), `## 근거`, `## 리스크`, `## 제안`, `## 다른 부서에 요청`.",
+    "마크다운으로 자유롭게 쓰되 다음 구성을 권장한다(코드펜스 금지): `## 작업 요약`(수행한 작업과 핵심 결과 1~2문장, 찬반 표현 금지), `## 작업 내용`(구체적 분석·계산·검토 결과), `## 확인 필요·가정`, `## 다음 단계·다른 부서에 요청`.",
     "형식이 완벽하지 않아도 괜찮으니 반드시 답변을 끝까지 작성하라."
   ].filter(Boolean).join("\n");
 }
@@ -130,8 +130,8 @@ export function buildRound2Prompt(eventText, question, staff, reports, roster) {
     `대표 결정 질문: ${question}`,
     `너는 ${agentLabel(staff)}이며 앞서 아래와 같이 답했다.\n${clip(reports[staff.id].markdown, 3500)}`,
     `다른 부서의 답변:\n${peerMarkdown(reports, roster, staff.id)}`,
-    "다른 부서 답변을 읽고, 동의하는 점·반박할 점(근거 포함)·너에게 온 요청에 대한 답변을 쓰고 최종 입장을 정리하라. 답하지 않은 부서의 의견을 만들지 마라.",
-    "마크다운으로 간결하게 쓰고 마지막에 `## 최종 입장`을 둔다. 코드펜스는 쓰지 않는다."
+    "다른 부서 답변을 읽고, 네 작업 결과와 맞는지 확인해 보완·정정할 내용과 너에게 온 요청에 대한 답변을 쓰고, 이를 반영한 작업 결과를 정리하라. 찬반 의견은 쓰지 않는다. 답하지 않은 부서의 내용을 만들지 마라.",
+    "마크다운으로 간결하게 쓰고 마지막에 `## 보완된 작업 요약`을 둔다. 코드펜스는 쓰지 않는다."
   ].join("\n");
 }
 
@@ -143,7 +143,7 @@ export function buildSynthesisPrompt(eventText, question, reports, reviews, rost
     `부서별 답변:\n${peerMarkdown(reports, roster, "")}`,
     reviewText ? `상호 검토:\n${reviewText}` : "",
     calculations.length ? `참고 계산:\n${calculationLines(calculations)}` : "",
-    "종합금융본부 허브로서 위 의견을 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 찬반, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
+    "종합금융본부 허브로서 위 작업 결과를 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 작업 결과 반영 내용, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
     "마크다운으로 자유롭게 쓴다. 코드펜스는 쓰지 않는다."
   ].filter(Boolean).join("\n");
 }
@@ -165,11 +165,11 @@ export function buildFinalReportPrompt(eventText, staffReports, roster, missingI
     reviews ? `## 상호 검토\n${reviews}` : "",
     workflow.synthesis?.markdown ? `## 종합금융본부 대안 합성\n${workflow.synthesis.markdown}` : "",
     (workflow.calculations || []).length ? `## 참고 계산\n${calculationLines(workflow.calculations)}` : "",
-    `미응답 부서: ${names(missingIds)}. 이 부서의 의견은 추정하지 말고 보고서에 '미응답'으로 적어라.`,
+    `미응답 부서: ${names(missingIds)}. 이 부서의 작업 내용은 추정하지 말고 보고서에 '미응답'으로 적어라.`,
     unselectedIds.length ? `이번에 호출하지 않은 관련 부서: ${names(unselectedIds)}.` : "",
     (workflow.guardrailFlags || []).length ? `참고 주의사항: ${workflow.guardrailFlags.join(" / ")}` : "",
     "직원들의 답변·검토 내용을 종합해 대표가 바로 결정할 수 있는 마크다운 보고서를 작성하라. 첫 줄은 `# 업무 요약 제목`(20자 이내)이고, 지시문을 그대로 복사하지 않는다.",
-    "권장 구성: 결론(추천안·핵심 숫자·대표가 결정할 사항 3줄) / 대안 비교(표 가능) / 부서별 핵심 의견 / 쟁점과 합의 결과 / 가정과 확인 필요 데이터 / 후속 조치(담당·내용·기한 표) / 유의사항.",
+    "권장 구성: 결론(추천안·핵심 숫자·대표가 결정할 사항 3줄) / 대안 비교(표 가능) / 부서별 작업 내용 / 쟁점과 정리 결과 / 가정과 확인 필요 데이터 / 후속 조치(담당·내용·기한 표) / 유의사항.",
     "숫자는 직원 답변과 참고 계산에 있는 것만 쓰고, 없는 사실은 만들지 않는다. 후속 조치의 기한은 비워 두지 말고 D+일 같은 상대 일정으로라도 채운다. 코드펜스로 감싸지 말고 보고서만 출력하라."
   ].filter(Boolean).join("\n");
 }
@@ -353,12 +353,16 @@ export async function ensureHermesProfile(staff, hermesHome = process.env.HERMES
 
 // 일시적 실패(프로세스 오류·시간 초과·빈 응답)는 1초, 2초 간격으로 최대 2회 재시도한다.
 async function runHermesWithRetry(prompt, options) {
-  const notify = (status) => options.onProgress?.({ type: "progress", agent: options.profile, phase: options.label.split(":")[0], status });
+  const phase = options.label.split(":")[0];
+  const notify = (status, result = null) => options.onProgress?.({
+    type: "progress", agent: options.profile, phase, status,
+    ...(result?.value && ["staff-report", "synthesis"].includes(phase) ? { headline: summarizeMarkdown(result.value.markdown).headline.slice(0, 80) } : {})
+  });
   notify("started");
   for (let i = 0; i <= 2; i += 1) {
     const result = await runHermes(prompt, options);
     if (result.value || i === 2) {
-      notify(result.value ? "completed" : "failed");
+      notify(result.value ? "completed" : "failed", result);
       return result;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** i)));
@@ -400,7 +404,7 @@ export async function generateStaffReports({ eventText, staffIds, financialInput
   const unselected = workflow.stages.flat().filter((id) => !ids.includes(id));
   const metadata = { classification, workflowStages: stages, plannedStaffIds: planned, excludedStaffIds: [],
     unselectedStaffIds: unselected, limitExcludedStaffIds: [] };
-  onProgress?.({ type: "planned", plannedStaffIds: planned, excludedStaffIds: [] });
+  onProgress?.({ type: "planned", plannedStaffIds: planned, excludedStaffIds: [], classification: { label: classification.label, decisionQuestion: classification.decisionQuestion } });
   if (planned.length > WORKFLOW_SETTINGS.maxParticipants) return { source: "error", staffReports: {}, errors: [{ agent: null, code: "participant_limit", message: `선택한 직원 ${planned.length}명이 참여 인원 제한 ${WORKFLOW_SETTINGS.maxParticipants}명을 초과합니다. 인원을 줄이거나 설정을 조정하세요.` }], ...metadata };
 
   const finance = inferFinanceInputs(eventText, financialInputs, classification.category);

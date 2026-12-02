@@ -99,7 +99,9 @@ const SEARCH_PARAMS = new URLSearchParams(location.search);
 const LIVE = SEARCH_PARAMS.has("live");
 
 const MAX_ACTIVE = 1;
-const SPEED_MULTIPLIER = 1.6;
+// 이동 속도 조절: SPEED_MULTIPLIER(기본 이동·대기 시간 배율)와 LIVE_MOVE_FACTOR(실시간 분배·자료 전달 이동 배율). 값을 키우면 빨라진다.
+const SPEED_MULTIPLIER = 1.0;
+const LIVE_MOVE_FACTOR = 4.5;
 const WALK_SPEED = 10 * SPEED_MULTIPLIER;
 
 const els = {
@@ -366,7 +368,7 @@ function walkTo(s, zoneId) {
   const targetY = FLOOR_Y[zone.floor];
   const fromFloor = floorOf(s.y);
   const isOwner = s.home === zoneId;
-  const targetX = isOwner ? zone.x : zone.x - 4.2;
+  const targetX = isOwner ? zone.x : zone.x - 4.2 - (s.visitOffset || 0);
   const pts = [];
   if (fromFloor !== zone.floor) {
     const lane = STAIR_X + (s.lane || 0);
@@ -385,7 +387,7 @@ function stepMove(s, dt) {
   const dx = wp.x - s.x;
   const dy = wp.y - s.y;
   const dist = Math.hypot(dx, dy);
-  const step = WALK_SPEED * (s.liveMove ? 3.5 : 1) * (dt / 1000);
+  const step = WALK_SPEED * (s.liveMove ? LIVE_MOVE_FACTOR : 1) * (dt / 1000);
   if (Math.abs(dx) > 0.3) s.facing = dx >= 0 ? 1 : -1;
   if (dist <= step) {
     s.x = wp.x;
@@ -399,13 +401,117 @@ function stepMove(s, dt) {
 }
 
 // 직원이 자기 책상에서 컴퓨터를 켜고 작업 중인지 판별
-function isWorkingAtOwnDesk(s) {
-  if (liveProgress?.agents[s.id]?.status === "working") return true;
-  const activeWorkState =
-    s.state === "working" || s.state === "review" || s.state === "rework" || s.state === "done";
-  if (!activeWorkState || s.waypoints.length > 0) return false;
+function isAtOwnDesk(s) {
+  if (s.waypoints.length > 0 || s.liveMove) return false;
   const homeZone = ZONES[s.home];
   return Math.abs(s.x - homeZone.x) < 2.5 && floorOf(s.y) === homeZone.floor;
+}
+
+function isWorkingAtOwnDesk(s) {
+  const entry = liveProgress?.agents[s.id];
+  if (entry) {
+    if (!isAtOwnDesk(s)) return false;
+    // AI 총괄 매니저는 분류·자료 취합·보고서 작성 동안 계속 작업 중, 나머지 직원은 업무를 전달받은 뒤 작업 중
+    if (s.id === "project_manager") return !liveProgress.finished;
+    return entry.status === "working" && choreo.dispatched.has(s.id);
+  }
+  const activeWorkState =
+    s.state === "working" || s.state === "review" || s.state === "rework" || s.state === "done";
+  return activeWorkState && isAtOwnDesk(s);
+}
+
+// ---------- 실시간 업무 연출: 업무 분배 → 작업 → 자료 전달 ----------
+// AI 총괄 매니저가 직원 자리를 돌며 말풍선으로 업무를 나눠 주고 자리로 돌아온다.
+// 직원은 작업을 마치면 총괄 매니저 자리에 자료를 전달하고 자기 자리로 돌아간다.
+const choreo = { dispatched: new Set(), pendingDelivery: new Map(), jobs: new Map(), slot: 0 };
+
+function resetChoreo() {
+  choreo.dispatched.clear();
+  choreo.pendingDelivery.clear();
+  choreo.jobs.clear();
+  choreo.slot = 0;
+}
+
+const clipText = (text, limit) => (String(text).length > limit ? `${String(text).slice(0, limit - 1)}…` : String(text));
+
+function enqueueMove(id, job) {
+  const s = byId[id];
+  if (!s) return;
+  if (!choreo.jobs.has(id)) choreo.jobs.set(id, []);
+  choreo.jobs.get(id).push(job);
+  if (!s.liveMove) pumpMoves(id);
+}
+
+function pumpMoves(id) {
+  const s = byId[id];
+  const queue = choreo.jobs.get(id);
+  if (!s || !queue || !queue.length || s.liveMove) return;
+  queue.shift()();
+}
+
+function returnHome(s, done) {
+  s.visitOffset = 0;
+  startLiveMove(s, { zoneId: s.home, state: "idle", bubble: false, durationMs: 60 }, () => {
+    s.state = "idle";
+    s.message = "대기 중 (컴퓨터 꺼짐)";
+    if (done) done();
+  });
+}
+
+function markDispatched(id) {
+  choreo.dispatched.add(id);
+  const pending = choreo.pendingDelivery.get(id);
+  if (pending !== undefined) {
+    choreo.pendingDelivery.delete(id);
+    deliverToManager(id, pending);
+  }
+  renderDom();
+}
+
+function startDispatchTour(plannedIds, classification) {
+  const manager = byId.project_manager;
+  const targets = plannedIds.filter((id) => byId[id] && id !== "project_manager");
+  if (!manager || !targets.length) {
+    targets.forEach(markDispatched);
+    return;
+  }
+  const label = classification?.label || "업무";
+  const question = classification?.decisionQuestion ? ` ${classification.decisionQuestion}` : "";
+  enqueueMove("project_manager", () => {
+    const visit = (index) => {
+      if (index >= targets.length) {
+        returnHome(manager);
+        return;
+      }
+      const worker = byId[targets[index]];
+      startLiveMove(manager, {
+        zoneId: worker.home,
+        state: "working",
+        message: clipText(`${worker.name}님, [${label}]${question} 담당 부분 작업 부탁드려요!`, 78),
+        durationMs: 950,
+        onArrive: () => markDispatched(worker.id)
+      }, () => visit(index + 1));
+    };
+    visit(0);
+  });
+}
+
+function deliverToManager(id, headline) {
+  const s = byId[id];
+  if (!s || id === "project_manager") return;
+  if (!choreo.dispatched.has(id)) {
+    choreo.pendingDelivery.set(id, headline);
+    return;
+  }
+  enqueueMove(id, () => {
+    s.visitOffset = (choreo.slot++ % 3) * 3.2;
+    startLiveMove(s, {
+      zoneId: "project_manager_desk",
+      state: "working",
+      message: clipText(`자료 전달드립니다. ${headline || ""}`.trim(), 70),
+      durationMs: 900
+    }, () => returnHome(s));
+  });
 }
 
 // ---------- 구조화된 '업무 보고' 보드 렌더링 ----------
@@ -844,10 +950,10 @@ function restoreLiveState(s, fallback) {
 
 function startLiveMove(
   s,
-  { zoneId, state = "working", message, bubble = true, durationMs = 1000 },
+  { zoneId, state = "working", message, bubble = true, durationMs = 1000, onArrive = null },
   onDone
 ) {
-  s.liveMove = { state, message, bubble, durationMs, onDone, until: 0 };
+  s.liveMove = { state, message, bubble, durationMs, onDone, onArrive, until: 0 };
   s.busyTask = null;
   s.waypoints = [];
   hideBubble(s);
@@ -864,6 +970,7 @@ function onLiveMoveArrive(s, now) {
   if (move.bubble && move.message) showBubble(s, move.message);
   else hideBubble(s);
   move.until = now + move.durationMs;
+  if (move.onArrive) move.onArrive();
   renderDom();
 }
 
@@ -874,6 +981,7 @@ function finishLiveMove(s) {
   s.liveMove = null;
   hideBubble(s);
   if (onDone) onDone();
+  if (!s.liveMove) pumpMoves(s.id);
 }
 
 function finishLiveHandoff() {
@@ -1022,6 +1130,7 @@ function draw(now) {
     s.el.style.transform = `translate(${px}px, ${py - bob}px)`;
     s.el.classList.toggle("walking", s.state === "walking");
     s.el.classList.toggle("is-working", workingAtDesk);
+    s.el.classList.toggle("is-idle", !workingAtDesk && s.state !== "walking" && !s.liveMove);
     s.imgEl.style.transform = s.facing === -1 ? "scaleX(-1)" : "";
 
     s.badgeEl.textContent = workingAtDesk ? "작업 중" : STATE_LABEL[s.state];
@@ -1376,6 +1485,7 @@ function beginLiveProgress(ids, instruction) {
   liveProgress = { finished: false, instruction, agents: Object.fromEntries([...new Set(["project_manager", ...ids])].map((id) =>
     [id, { status: "waiting", queuedAt: now, waitMs: null, workMs: 0, startedAt: null, phase: "" }])) };
   submittedReports = [];
+  resetChoreo();
   renderDom();
 }
 
@@ -1389,24 +1499,25 @@ function updateLiveProgress(event) {
         entry.waitMs = Date.now() - entry.queuedAt;
       }
     }
+    startDispatchTour(event.plannedStaffIds || [], event.classification);
   } else if (event.type === "progress" && liveProgress.agents[event.agent]) {
     const entry = liveProgress.agents[event.agent];
     const phases = { classification: "업무 분류", "staff-report": "답변 작성", round2: "상호 검토", synthesis: "대안 합성", "final-report": "최종 보고서 작성" };
     entry.phase = phases[event.phase] || event.phase;
+    const manager = byId.project_manager;
     if (event.status === "started") {
       entry.waitMs ??= Date.now() - entry.queuedAt;
       entry.startedAt = Date.now();
       entry.status = "working";
-      const s = byId[event.agent];
-      if (s) {
-        s.x = ZONES[s.home].x;
-        s.y = FLOOR_Y[s.floor];
-        s.waypoints = [];
+      if (event.agent === "project_manager" && manager && !manager.liveMove) {
+        showBubble(manager, event.phase === "classification" ? "업무를 분류하고 있어요." : "받은 자료로 최종 보고서를 작성 중이에요.");
       }
     } else if (event.status === "completed" || event.status === "failed") {
       if (entry.startedAt) entry.workMs += Date.now() - entry.startedAt;
       entry.startedAt = null;
       entry.status = event.status;
+      if (event.agent === "project_manager" && manager && !manager.liveMove) hideBubble(manager);
+      if (event.status === "completed" && ["staff-report", "synthesis"].includes(event.phase)) deliverToManager(event.agent, event.headline);
     }
   }
   renderDom();
@@ -1416,6 +1527,7 @@ function updateLiveProgress(event) {
 function finishLiveProgress(errors = []) {
   if (!liveProgress) return;
   liveProgress.finished = true;
+  if (byId.project_manager && !byId.project_manager.liveMove) hideBubble(byId.project_manager);
   const now = Date.now();
   for (const [id, entry] of Object.entries(liveProgress.agents)) {
     if (entry.startedAt) entry.workMs += now - entry.startedAt;
@@ -1584,6 +1696,7 @@ function reset() {
   logs = [];
   submittedReports = [];
   liveProgress = null;
+  resetChoreo();
   els.aiErrors.replaceChildren();
   els.workflowDetails.hidden = true;
   for (const s of staff) {
@@ -1592,6 +1705,8 @@ function reset() {
       x: home.x,
       y: FLOOR_Y[home.floor],
       waypoints: [],
+      liveMove: null,
+      visitOffset: 0,
       state: "idle",
       stateUntil: 0,
       message: "대기 중 (컴퓨터 꺼짐)",

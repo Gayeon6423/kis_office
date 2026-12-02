@@ -674,8 +674,44 @@ button.secondary {
   0%, 100% { translate: 0 0; }
   50% { translate: 0 -3px; }
 }
+/* 작업 중인 에이전트 강조: 발밑의 초록 펄스 링 + 은은한 발광 + 이름표 강조. 대기 중이면 살짝 흐리게 */
+.char::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--h) * -0.44);
+  bottom: -6px;
+  width: calc(var(--h) * 0.88);
+  height: calc(var(--h) * 0.24);
+  border-radius: 50%;
+  border: 3px solid transparent;
+  pointer-events: none;
+}
+.char.is-working::before {
+  border-color: #22c55e;
+  background: radial-gradient(ellipse at center, rgba(34, 197, 94, 0.42), rgba(34, 197, 94, 0.08) 70%);
+  box-shadow: 0 0 14px 4px rgba(34, 197, 94, 0.55);
+  animation: working-ring 1.3s ease-in-out infinite;
+}
+.char.is-working img {
+  filter: drop-shadow(0 0 7px rgba(34, 197, 94, 0.95)) drop-shadow(0 4px 5px rgba(15, 23, 42, 0.22));
+}
+.char.is-working .nametag {
+  outline: 2px solid #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+}
+.char.is-idle img {
+  filter: grayscale(0.55) opacity(0.72) drop-shadow(0 4px 5px rgba(15, 23, 42, 0.18));
+}
+.char.is-idle .nametag {
+  opacity: 0.7;
+}
+@keyframes working-ring {
+  0%, 100% { transform: scale(0.94); opacity: 0.75; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .char.is-working img { animation: none; }
+  .char.is-working::before { animation: none; }
 }
 .report-incomplete {
   padding: 10px 12px;
