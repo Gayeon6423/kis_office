@@ -7,11 +7,12 @@
 
   // Hermes 프로필명 -> KIS 에이전트(소속 코드) 매핑. 이전 5대 본부 프로필명도 호환용으로 연결한다.
   const DEPT_BY_ASSIGNEE = {
-    digital: "digital",
-    engineer: "digital",
-    aidev: "digital",
-    "kis-dev": "digital",
-    default: "digital",
+    project_manager: "project_manager",
+    digital: "project_manager",
+    engineer: "project_manager",
+    aidev: "project_manager",
+    "kis-dev": "project_manager",
+    default: "project_manager",
     ibpf: "ibpf",
     ib: "ibpf",
     comprehensive: "comprehensive",
@@ -29,7 +30,7 @@
     shortform: "postmgmt"
   };
 
-  const DEPTS = ["digital", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
+  const DEPTS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
   const PENDING_STATUSES = new Set([
     "queued", "todo", "triage", "ready", "scheduled", "review", "blocked", "failed"
   ]);
@@ -176,7 +177,7 @@
         .map((task) => ({
           id: task.id,
           title: task.title || "",
-          dept: DEPT_BY_ASSIGNEE[task.assignee] || "digital",
+          dept: DEPT_BY_ASSIGNEE[task.assignee] || "project_manager",
           status: boardStatus(task.status),
           result: task.result || ""
         }))

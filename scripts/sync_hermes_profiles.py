@@ -3,7 +3,7 @@
 
 대시보드(profiles/staff_prompts.json)가 기준이다. 이 스크립트는 멱등이며 몇 번 실행해도 같은 결과가 된다.
   1. 과거 버전 프로필(정가연·이수 등)을 삭제한다.
-  2. 에이전트 id(digital, ibpf, ...)와 같은 이름의 프로필이 없으면 default를 복제해 만든다.
+  2. 에이전트 id(project_manager, ibpf, ...)와 같은 이름의 프로필이 없으면 default를 복제해 만든다.
   3. SOUL.md(시스템 프롬프트), 아바타, 표시 이름·설명(profile.yaml)을 대시보드 값으로 맞춘다.
 
 사용법:  .venv/bin/python scripts/sync_hermes_profiles.py
@@ -26,9 +26,9 @@ PROFILES_DIR = HERMES_HOME / "profiles"
 STAFF_PROMPTS = ROOT_DIR / "profiles" / "staff_prompts.json"
 
 # office/core/events.js의 CANONICAL_STAFF_ORDER와 같은 순서
-AGENT_IDS = ["digital", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"]
+AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"]
 AGENT_COLOR = {
-    "digital": "#3b6ea5",
+    "project_manager": "#3b6ea5",
     "ibpf": "#2b7a78",
     "comprehensive": "#6c4fb0",
     "wholesale": "#d95d4e",
@@ -41,7 +41,7 @@ AGENT_COLOR = {
 LEGACY_PROFILES = [
     "jeonggayeon", "kimsangwoo", "kimuijae", "leejungmoo",
     "leesoo", "kimyujin", "namseohyun", "choimangi",
-    "engineer", "aidev", "ib", "pb", "trading", "kis-dev",
+    "engineer", "aidev", "ib", "pb", "trading", "kis-dev", "digital",
 ]
 
 

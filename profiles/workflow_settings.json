@@ -2,8 +2,7 @@
   "maxParticipants": 8,
   "rounds": {
     "judgment": 1,
-    "review": 2,
-    "round3Enabled": false
+    "review": 2
   },
   "models": {
     "judgment": null,

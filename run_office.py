@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """KIS AI 가상오피스 — Python venv 기반 로컬 허브 서버.
 
-8개 AI 에이전트(디지털·IB·PF·종합금융본부·홀세일·리테일(PB)·심사·리스크관리부·법무지원부·투자·재무관리부)가
-GitHub Copilot(Hermes)으로 업무 산출물을 만들고, 디지털(총괄 매니저)이 이를 자료로 통합 보고서를 작성한다.
+8개 AI 에이전트(AI 총괄 매니저·IB·PF·종합금융본부·홀세일·리테일(PB)·심사·리스크관리부·법무지원부·투자·재무관리부)가
+GitHub Copilot(Hermes)으로 업무 답변을 마크다운으로 작성하고, AI 총괄 매니저가 이를 모아 최종 보고서(마크다운 → HTML)를 만든다.
+모델 응답은 형식을 검증하지 않는다. 내용이 비어 있거나 프로세스가 실패한 경우에만 재시도한다.
 
 사용법 (venv 활성화 후 또는 .venv/bin/python 직접 실행):
   source .venv/bin/activate
@@ -11,7 +12,6 @@ GitHub Copilot(Hermes)으로 업무 산출물을 만들고, 디지털(총괄 매
 from __future__ import annotations
 
 import datetime as dt
-import html
 import json
 import math
 import mimetypes
@@ -19,16 +19,18 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from attachment_text import AttachmentError, extract_attachments
 from finance_tools import calculate_finance, validate_finance_inputs
+from markdown_lite import escape_html, markdown_to_html, strip_outer_fence, summarize_markdown, title_from_markdown
 
 ROOT_DIR = Path(__file__).resolve().parent
 OFFICE_DIR = ROOT_DIR / "office"
-REPORTS_DIR = ROOT_DIR / "reports"
 PORT = int(os.environ.get("KIS_OFFICE_PORT", "8795"))
 
 STAGE_PROMPTS_PATH = ROOT_DIR / "profiles" / "staff_prompts.json"
@@ -36,18 +38,18 @@ WORKFLOWS = json.loads((ROOT_DIR / "profiles" / "workflows.json").read_text(enco
 WORKFLOW_SETTINGS = json.loads((ROOT_DIR / "profiles" / "workflow_settings.json").read_text(encoding="utf-8"))
 HERMES_HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
 
-# 8인분 구조화 JSON 생성은 Copilot 응답이 실측 5~60초+ 걸리므로 넉넉한 타임아웃을 둔다.
 COPILOT_TIMEOUT_S = 120
 MAX_RETRIES = 2
-IMMUTABLE_GUARDRAILS = [
-    "RMSC 승인 전 기표·집행 금지",
-    "정보교류 차단 및 고객정보 비식별화 우선",
-    "법무지원부 검수 전 외부 발송 금지",
-]
+GENERAL_WORKFLOW = {"label": "일반 업무", "stages": []}
+DEFAULT_QUESTION = "이 업무를 어떻게 진행할까요?"
+
+REQUEST_FILE = "업무요청_및_직원답변.md"
+REPORT_MD_FILE = "최종보고서.md"
+REPORT_HTML_FILE = "최종보고서.html"
 
 # office/core/events.js의 CANONICAL_STAFF_ORDER와 동일한 8개 에이전트 (id = 소속 코드 = Hermes 프로필명)
 STAFF_ROSTER = [
-    {"id": "digital", "name": "디지털", "role": "총괄 매니저"},
+    {"id": "project_manager", "name": "AI 총괄 매니저", "role": "업무 총괄·보고서 작성"},
     {"id": "ibpf", "name": "IB·PF", "role": "딜 소싱 매니저"},
     {"id": "comprehensive", "name": "종합금융본부", "role": "투자운용 리드 · 허브"},
     {"id": "wholesale", "name": "홀세일", "role": "기관 조달·세일즈 매니저"},
@@ -62,6 +64,10 @@ DEPARTMENTS = STAFF_ORDER
 
 def agent_label(staff: dict) -> str:
     return f"{staff['name']} ({staff['role']})"
+
+
+def workflow_for(category: str) -> dict:
+    return WORKFLOWS.get(category) or GENERAL_WORKFLOW
 
 
 def load_roster() -> list[dict]:
@@ -89,27 +95,51 @@ def load_roster() -> list[dict]:
     return roster
 
 
+def _is_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _clip(text, limit: int) -> str:
+    text = str(text)
+    return f"{text[:limit]}\n…(이하 생략)" if len(text) > limit else text
+
+
 def build_classification_prompt(event_text: str) -> str:
     categories = ", ".join(f"{key}: {value['label']}" for key, value in WORKFLOWS.items())
     return "\n".join([
-        "너는 디지털 총괄 매니저다. 대표 지시의 주된 목적을 분류하고 대표가 결정해야 할 질문을 물음표로 끝나는 한 문장으로 정의하라.",
-        "안전 또는 규정 위반이 의심되면 guardrail_concern을 선택하라. 지시만으로 판단하고 사실을 만들어내지 마라.",
+        "너는 AI 총괄 매니저다. 대표 지시를 읽고 가장 가까운 업무 유형 코드 하나와, 대표가 결정해야 할 질문 한 문장을 알려라.",
         f"유형: {categories}",
         f"대표 지시: {event_text}",
-        '순수 JSON 객체만 출력하라: {"category":"유형 코드", "decisionQuestion":"대표의 최종 결정 질문 한 문장"}',
+        "아래 두 줄만 써라.\n유형: <유형 코드>\n질문: <대표의 결정 질문 한 문장>",
     ])
 
 
-def normalize_classification(parsed) -> dict | None:
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("category"), str) or parsed["category"] not in WORKFLOWS:
-        return None
-    question = parsed.get("decisionQuestion")
-    if not isinstance(question, str) or not question.strip() or len(question.strip()) > 250 or re.search(r"[\r\n!！。]|(?<!\d)\.|\.(?!\d)", question) or question.count("?") + question.count("？") != 1 or not question.strip().endswith(("?", "？")):
-        return None
-    return {"category": parsed["category"], "label": WORKFLOWS[parsed["category"]]["label"], "decisionQuestion": question.strip()}
+def parse_classification(text) -> dict:
+    """분류 응답은 형식이 조금 달라도 실패하지 않도록 느슨하게 읽고, 못 읽으면 일반 업무로 진행한다."""
+    raw = "" if text is None else str(text)
+    type_line = re.search(r"유형\s*[:：]\s*(.+)", raw)
+    haystack = type_line.group(1) if type_line else raw
+    category = next((key for key in WORKFLOWS if key in haystack), "general")
+    question = re.search(r"질문\s*[:：]\s*(.+)", raw)
+    decision = re.sub(r"[\"”'`]+$", "", re.sub(r"^[\"“'`]+", "", (question.group(1) if question else "").strip()))[:250]
+    return {"category": category, "label": workflow_for(category)["label"], "decisionQuestion": decision or DEFAULT_QUESTION}
 
 
-def build_staff_report_prompt(event_text: str, staff: dict, roster: list[dict], classification: dict | None = None, calculations: list[dict] | None = None) -> str:
+def sanitize_classification(value) -> dict | None:
+    """클라이언트가 되돌려 보낸 분류 정보를 안전한 문자열로만 받아들인다."""
+    if not isinstance(value, dict) or not _is_text(value.get("decisionQuestion")):
+        return None
+    category = value.get("category")
+    if not isinstance(category, str) or not re.fullmatch(r"[a-z_]{1,40}", category):
+        category = "general"
+    return {"category": category, "label": workflow_for(category)["label"], "decisionQuestion": value["decisionQuestion"].strip()[:250]}
+
+
+def _calculation_lines(calculations) -> str:
+    return "\n".join(f"- {item['label']}: {item['value']} (계산식: {item['formula']}; 가정: {item['assumptions']})" for item in calculations or [])
+
+
+def build_staff_report_prompt(event_text: str, staff: dict, roster: list[dict], classification: dict | None = None, calculations: list[dict] | None = None, notes: list[str] | None = None) -> str:
     """에이전트 한 명에게 보내는 업무 요청.
 
     역할 정의·판단 기준은 그 에이전트의 Hermes 프로필(SOUL.md)이 담고 있으므로 프롬프트에는 넣지 않는다.
@@ -119,210 +149,85 @@ def build_staff_report_prompt(event_text: str, staff: dict, roster: list[dict], 
     funding_focus = ""
     if classification and classification["category"] == "funding_rates":
         funding_focus = {
-            "wholesale": "타사 금리·CP·은행채 등 대체 조달비용을 비교하라. 입력에 비교 수치가 없으면 출처·기준일 확인 필요로 표시하고 수치를 만들지 않는다.",
-            "retail": "기존 고객의 특판 전환 잠식과 실제 순증 조달액을 따져라. 분리된 집계 데이터가 없으면 계산하지 말고 확인 항목으로 둔다.",
-            "comprehensive": "공격형·방어형 대안의 조달비용 증가분과 운용 스프레드를 계산 결과로 비교하라. 계산이 없는 값은 미확인으로 둔다.",
-            "risk": "발행어음 한도 여유와 만기 집중·유동성 스트레스를 확인하라. 내부 한도·만기 데이터가 없으면 확보 전 판단 보류로 명시한다.",
+            "wholesale": "타사 금리·CP·은행채 등 대체 조달비용을 비교하라. 비교 수치가 입력에 없으면 확인 필요로 표시한다.",
+            "retail": "기존 고객의 특판 전환 잠식과 실제 순증 조달액을 따져라. 집계 데이터가 없으면 가정을 밝히고 확인 항목으로 둔다.",
+            "comprehensive": "공격형·방어형 대안의 조달비용 증가분과 운용 스프레드를 비교하라.",
+            "risk": "발행어음 한도 여유와 만기 집중·유동성 스트레스를 확인하라.",
             "legal": "발행어음의 예금자보호 비대상 고지, 확정·보장 표현, 비교 광고 문구를 점검하라.",
         }.get(staff["id"], "")
-    return "\n".join(
-        [
-            f'대표가 지시한 업무: "{event_text}"',
-            f"대표의 최종 결정 질문: {classification['decisionQuestion']}" if classification else "",
-            f"너는 {agent_label(staff)}이다. 너의 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에서 네가 실제로 수행한 작업 산출물을 작성하라.",
-            f"함께 일하는 에이전트: {teammates}. 다른 에이전트에게 넘기는 내용(수신자)과 판단 기준에 따라 확인한 사항을 반영하고, 가능하면 구체적인 항목·일정(D-22 등)·수치 가정을 담되 확인되지 않은 수치는 가정임을 밝혀라.",
-            f"검증 계산 결과(숫자를 직접 만들거나 수정하지 마라): {json.dumps(calculations or [], ensure_ascii=False)}",
-            "지시문에 명시된 숫자는 정확히 인용하되, 그 외 시장·고객·딜 데이터는 조회하거나 추정한 것처럼 만들지 마라.",
-            funding_focus,
-            f"절대 우선 가드레일(토론으로 변경 불가): {'; '.join(IMMUTABLE_GUARDRAILS)}",
-            '순수 JSON: {"agent":"부서명","position":"찬성/조건부 찬성/반대/보류 포함 결론 1~2문장","analysis":["근거 3~5개"],"numbers":[{"항목":"","값":"","계산식":"","가정":""}],"risks":["부서 관점 리스크와 크기"],"proposal":"구체적 해결책과 창의적 대안","requests":[{"to":"부서명","ask":"요청"}],"assumptions":["지시에 없어 가정한 점"],"guardrail_flags":["차단 필요 사항"]}',
-            "numbers에는 위 검증 계산 결과만 그대로 인용하고, 결과가 없는 지표를 추산하거나 지어내지 마라. 계산 불가 사유는 assumptions에 쓴다.",
-            "실제 조사나 시스템 조회를 했다고 주장하지 말고, 근거가 없는 수치는 가정·미확인으로 표시한다.",
-            "금소법 금지 표현(무조건·원금보장·100%확실)은 쓰지 않는다. AI 산출물은 초안이며 대표 승인 전 외부 발송이나 사내 시스템 등록은 하지 않는다.",
-        ]
-    )
+    return "\n".join(filter(None, [
+        f'대표가 지시한 업무: "{event_text}"',
+        f"대표의 최종 결정 질문: {classification['decisionQuestion']}" if classification else "",
+        f"너는 {agent_label(staff)}이다. 역할 정의서(SOUL.md)의 핵심 책임과 판단 기준에 따라 이 업무에 대한 너의 부서 의견과 작업 결과를 작성하라.",
+        f"함께 일하는 에이전트: {teammates}.",
+        f"참고 계산(숫자를 바꾸지 말 것):\n{_calculation_lines(calculations)}" if calculations else "",
+        f"참고 주의사항(답변을 거부하지 말고 필요한 안내만 포함): {' / '.join(notes)}" if notes else "",
+        funding_focus,
+        "지시문에 없는 시장·고객·딜 데이터는 조회한 것처럼 쓰지 말고 가정이라고 밝혀라.",
+        "마크다운으로 자유롭게 쓰되 다음 구성을 권장한다(코드펜스 금지): `## 결론`(찬성·조건부 찬성·반대·보류 중 하나를 포함한 1~2문장), `## 근거`, `## 리스크`, `## 제안`, `## 다른 부서에 요청`.",
+        "형식이 완벽하지 않아도 괜찮으니 반드시 답변을 끝까지 작성하라.",
+    ]))
 
 
-def normalize_round1(parsed, staff: dict, calculations: list[dict] | None = None) -> dict | None:
-    if not isinstance(parsed, dict) or not _is_text(parsed.get("position")) or not re.search(r"찬성|반대|보류", parsed["position"]):
-        return None
-    analysis, risks = _text_list(parsed.get("analysis")), _text_list(parsed.get("risks"))
-    if not 3 <= len(analysis) <= 5 or not risks or not _is_text(parsed.get("proposal")):
-        return None
-    if not all(isinstance(parsed.get(key), list) for key in ("requests", "assumptions", "guardrail_flags")):
-        return None
-    position = parsed["position"].strip()
-    verdict = next((value for value in ("조건부 찬성", "찬성", "반대", "보류") if value in position), None)
-    if not verdict:
-        return None
-    proposal = parsed["proposal"].strip()
-    return {
-        "agent": staff["name"], "position": position, "verdict": verdict, "analysis": analysis,
-        "numbers": calculations or [], "risks": risks, "proposal": proposal,
-        "requests": [{"to": item["to"].strip(), "ask": item["ask"].strip()} for item in parsed["requests"]
-                     if isinstance(item, dict) and _is_text(item.get("to")) and _is_text(item.get("ask"))],
-        "assumptions": _text_list(parsed.get("assumptions")),
-        "guardrail_flags": _text_list(parsed.get("guardrail_flags")),
-        "headline": f"{staff['name']}: {position}", "bullets": [*analysis, proposal],
-    }
+def _peer_markdown(reports: dict, roster: list[dict], exclude_id: str) -> str:
+    return "\n\n".join(f"### {agent_label(s)}\n{_clip(reports[s['id']]['markdown'], 3500)}"
+                       for s in roster if s["id"] in reports and s["id"] != exclude_id)
 
 
-def normalize_round2(parsed, staff: dict) -> dict | None:
-    if (not isinstance(parsed, dict) or not isinstance(parsed.get("rebuttals"), list)
-            or not isinstance(parsed.get("answers"), list) or not _is_text(parsed.get("revised_position"))
-            or not isinstance(parsed.get("changed"), bool)):
-        return None
-    rebuttals = [item for item in parsed["rebuttals"] if isinstance(item, dict) and all(_is_text(item.get(k)) for k in ("target", "point", "reason"))]
-    answers = [item for item in parsed["answers"] if isinstance(item, dict) and all(_is_text(item.get(k)) for k in ("from", "answer"))]
-    if not rebuttals:
-        return None
-    return {"agent": staff["name"], "rebuttals": rebuttals, "answers": answers,
-            "revised_position": parsed["revised_position"].strip(), "changed": parsed["changed"],
-            "unresolved_issues": _text_list(parsed.get("unresolved_issues"))}
-
-
-def build_round2_prompt(event_text: str, question: str, staff: dict, judgments: dict) -> str:
+def build_round2_prompt(event_text: str, question: str, staff: dict, reports: dict, roster: list[dict]) -> str:
     return "\n".join([
-        f"대표 지시: {event_text}", f"대표 결정 질문: {question}",
-        f"너는 {agent_label(staff)}이며 Round 1에서 {judgments.get(staff['id'], {}).get('position', '판단 기록 없음')}라고 판단했다.",
-        f"참여 부서의 Round 1 판단(JSON): {json.dumps(judgments, ensure_ascii=False)}",
-        f"절대 우선 가드레일(다른 부서가 반박해도 유지): {'; '.join(IMMUTABLE_GUARDRAILS)}",
-        "충돌하는 판단에 근거로 반박하고 다른 부서 requests에 답한 뒤 자기 결론 유지/수정 여부와 이유를 쓰라. 최소 1건의 실질적 검증·반박을 제시하되 허위 쟁점을 만들지 마라. 답을 보지 못한 부서의 의견을 만들지 마라.",
-        '순수 JSON: {"agent":"부서명","rebuttals":[{"target":"부서명","point":"반박점","reason":"근거"}],"answers":[{"from":"요청 부서","answer":"답변"}],"revised_position":"최종 입장과 이유","changed":false,"unresolved_issues":["아직 합의되지 않은 쟁점만"]}',
+        f"대표 지시: {event_text}",
+        f"대표 결정 질문: {question}",
+        f"너는 {agent_label(staff)}이며 앞서 아래와 같이 답했다.\n{_clip(reports[staff['id']]['markdown'], 3500)}",
+        f"다른 부서의 답변:\n{_peer_markdown(reports, roster, staff['id'])}",
+        "다른 부서 답변을 읽고, 동의하는 점·반박할 점(근거 포함)·너에게 온 요청에 대한 답변을 쓰고 최종 입장을 정리하라. 답하지 않은 부서의 의견을 만들지 마라.",
+        "마크다운으로 간결하게 쓰고 마지막에 `## 최종 입장`을 둔다. 코드펜스는 쓰지 않는다.",
     ])
 
 
-def normalize_alternatives(parsed) -> dict | None:
-    if (not isinstance(parsed, dict) or not isinstance(parsed.get("alternatives"), list)
-            or not 2 <= len(parsed["alternatives"]) <= 3 or not _is_text(parsed.get("recommended"))
-            or not _is_text(parsed.get("recommendationReason")) or not _is_text(parsed.get("wrongIf"))):
-        return None
-    alternatives = parsed["alternatives"]
-    for item in alternatives:
-        if (not isinstance(item, dict) or not _is_text(item.get("name")) or not _is_text(item.get("core"))
-                or not all(isinstance(item.get(key), list) for key in ("numbers", "departmentPositions", "risks", "mitigations", "actions"))
-                or not item["actions"]
-                or any(not isinstance(action, dict) or not all(_is_text(action.get(key)) for key in ("owner", "task", "due")) for action in item["actions"])):
-            return None
-    if not any(item["name"] == parsed["recommended"] for item in alternatives):
-        return None
-    return {key: parsed[key] for key in ("alternatives", "recommended", "recommendationReason", "wrongIf")}
+def build_synthesis_prompt(event_text: str, question: str, reports: dict, reviews: dict, roster: list[dict], calculations: list[dict] | None = None) -> str:
+    review_text = "\n\n".join(f"### {agent_label(s)} (검토 후)\n{_clip(reviews[s['id']]['markdown'], 2500)}" for s in roster if s["id"] in reviews)
+    return "\n".join(filter(None, [
+        f"대표 지시: {event_text}",
+        f"대표 결정 질문: {question}",
+        f"부서별 답변:\n{_peer_markdown(reports, roster, '')}",
+        f"상호 검토:\n{review_text}" if review_text else "",
+        f"참고 계산:\n{_calculation_lines(calculations)}" if calculations else "",
+        "종합금융본부 허브로서 위 의견을 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 찬반, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
+        "마크다운으로 자유롭게 쓴다. 코드펜스는 쓰지 않는다.",
+    ]))
+
+
+def _agent_markdown_blocks(roster: list[dict], reports: dict, heading: str = "###") -> str:
+    return "\n\n".join(f"{heading} {agent_label(s)}\n{reports[s['id']]['markdown']}" for s in roster if s["id"] in reports)
 
 
 def build_final_report_prompt(event_text: str, staff_reports: dict, roster: list[dict], missing_ids: list[str] | None = None, classification: dict | None = None, unselected_ids: list[str] | None = None, workflow: dict | None = None) -> str:
-    manager = next((s for s in roster if s["id"] == "digital"), roster[0])
-    materials = "\n\n".join(
-        "\n".join([f"[{agent_label(s)}]", f"- 핵심: {staff_reports[s['id']]['headline']}", *[f"- {b}" for b in staff_reports[s["id"]]["bullets"]]])
-        for s in roster
-        if s["id"] in staff_reports
-    )
     workflow = workflow or {}
-    schema = ('{"title":"20자 이내 요약 제목","executiveSummary":"추천안/핵심 숫자/대표 결정 사항 3줄","sections":['
-              '{"heading":"결론","paragraphs":[""],"bullets":[""]},{"heading":"대안 비교","paragraphs":[""],"bullets":[""]},'
-              '{"heading":"부서별 핵심 의견","paragraphs":[""],"bullets":[""]},{"heading":"쟁점과 합의 결과","paragraphs":[""],"bullets":[""]},'
-              '{"heading":"가정과 확인 필요 데이터","paragraphs":[""],"bullets":[""]},{"heading":"후속 조치","paragraphs":[""],"bullets":[""]},'
-              '{"heading":"가드레일 점검 결과","paragraphs":[""],"bullets":[""]}],"actionItems":[{"owner":"담당","task":"내용","due":"기한 필수"}],'
-              '"alternatives":[],"departmentPositions":[],"debates":[],"assumptions":[],"guardrails":[],"discussion":[]}')
-    return "\n".join(
-        [
-            f"너는 {agent_label(manager)}이다. 너의 역할 정의서(SOUL.md)에 따라 작성하라.",
-            f'대표가 지시한 업무: "{event_text}"',
-            f"업무 유형: {classification['label']}. 대표의 최종 결정 질문: {classification['decisionQuestion']}" if classification else "",
-            "아래는 각 에이전트가 이 업무에서 작업한 산출물(근거 자료)이다.",
-            materials,
-            f"미응답 부서: {', '.join(s['name'] for s in roster if s['id'] in (missing_ids or [])) or '없음'}. 미응답 부서의 의견이나 검토 결과를 추정하거나 작성하지 마라.",
-            f"필요하지만 미선택된 부서: {', '.join(s['name'] for s in roster if s['id'] in (unselected_ids or [])) or '없음'}. 해당 부서의 검토도 완료된 것으로 가정하지 마라.",
-            f"Round 1/2 실제 토론 기록: {json.dumps(workflow.get('discussion', []), ensure_ascii=False)}",
-            f"선택적 Round 3: {json.dumps(workflow.get('round3', []), ensure_ascii=False)}",
-            f"종합금융본부 대안 합성: {json.dumps(workflow.get('synthesis'), ensure_ascii=False)}",
-            f"결정론적 계산 결과: {json.dumps(workflow.get('calculations', []), ensure_ascii=False)}",
-            f"가드레일: {json.dumps(workflow.get('guardrailFlags', []), ensure_ascii=False)}",
-            f"절대 우선 가드레일(토론으로 변경 불가): {'; '.join(IMMUTABLE_GUARDRAILS)}",
-            "이 자료를 종합해 대표에게 올릴 '하나의 통합 업무 보고서'를 작성하라.",
-            "에이전트별로 나열하지 말고 주제별 7개 섹션으로 재구성한다.",
-            "요청 지시문을 제목·본문에 그대로 복사하지 말고, 지시와 관계없는 부서 의견을 쓰지 않는다. 응답하지 않은 부서의 결론을 추정하지 않는다.",
-            "아래에 제공된 종합금융본부 허브 합성 결과와 실제 Round 1/2 토론만 근거로 사용하고, 해당 입력을 창작·과장하지 않는다.",
-            "sections는 지정한 7개 heading을 정확히 이 순서로 사용한다. 결론은 3줄. actionItems는 최소 1개이며 모든 due는 채운다. 입력에 기한이 없으면 상대 일정(D+1 등)으로 제안하고 가정에 명시한다.",
-            "alternatives에는 종합금융본부 합성 결과를 옮기고, departmentPositions/debates는 실제 응답만 기록한다. discussion에는 접을 수 있는 토론 기록을 넣는다.",
-            "금소법 금지 표현(무조건·원금보장·100%확실)은 쓰지 않고, 보고서는 대표 승인 전 초안임을 전제로 작성하라.",
-            f"아래 형식의 순수 JSON 객체만 출력하라(코드펜스·머리말 금지).\n{schema}",
-        ]
-    )
+    manager = next((s for s in roster if s["id"] == "project_manager"), roster[0])
 
+    def names(ids) -> str:
+        return ", ".join(s["name"] for s in roster if s["id"] in (ids or [])) or "없음"
 
-def _is_text(value) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _text_list(value) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    return [str(x).strip() for x in value if str(x).strip()]
-
-
-def normalize_staff_reports(parsed, ids: list[str] | None = None) -> dict | None:
-    if not isinstance(parsed, dict):
-        return None
-    out = {}
-    for sid in ids or STAFF_ORDER:
-        report = parsed.get(sid)
-        if not isinstance(report, dict) or not _is_text(report.get("headline")):
-            return None
-        bullets = _text_list(report.get("bullets"))
-        if not bullets:
-            return None
-        out[sid] = {**report, "headline": report["headline"].strip(), "bullets": bullets}
-    return out
-
-
-def normalize_staff_report(parsed) -> dict | None:
-    if not isinstance(parsed, dict) or not _is_text(parsed.get("headline")):
-        return None
-    bullets = _text_list(parsed.get("bullets"))
-    return {"headline": parsed["headline"].strip(), "bullets": bullets} if bullets else None
-
-
-def normalize_final_report(parsed) -> dict | None:
-    if (not isinstance(parsed, dict) or not _is_text(parsed.get("title")) or not _is_text(parsed.get("executiveSummary"))
-            or len(parsed["title"].strip()) > 20 or len(parsed["executiveSummary"].strip().splitlines()) != 3
-            or not isinstance(parsed.get("actionItems"), list)):
-        return None
-    headings = ["결론", "대안 비교", "부서별 핵심 의견", "쟁점과 합의 결과", "가정과 확인 필요 데이터", "후속 조치", "가드레일 점검 결과"]
-    if not isinstance(parsed.get("sections"), list) or len(parsed["sections"]) != len(headings) or len(parsed["title"].strip()) > 20:
-        return None
-    sections = []
-    for s in parsed["sections"]:
-        if not isinstance(s, dict) or not _is_text(s.get("heading")):
-            continue
-        paragraphs, bullets = _text_list(s.get("paragraphs")), _text_list(s.get("bullets"))
-        if paragraphs or bullets:
-            sections.append({"heading": s["heading"].strip(), "paragraphs": paragraphs, "bullets": bullets})
-    if len(sections) != len(headings) or [item["heading"] for item in sections] != headings:
-        return None
-    action_items = []
-    raw_action_items = parsed["actionItems"]
-    for a in raw_action_items:
-        if isinstance(a, dict) and _is_text(a.get("owner")) and _is_text(a.get("task")) and _is_text(a.get("due")):
-            action_items.append(
-                {"owner": str(a.get("owner") or "").strip(), "task": a["task"].strip(), "due": str(a.get("due") or "").strip()}
-            )
-    if not action_items or len(action_items) != len(raw_action_items):
-        return None
-    if not all(isinstance(parsed.get(key), list) for key in ("alternatives", "departmentPositions", "debates", "discussion")):
-        return None
-    return {
-        "title": parsed["title"].strip(),
-        "executiveSummary": parsed["executiveSummary"].strip(),
-        "sections": sections,
-        "actionItems": action_items,
-        "alternatives": parsed["alternatives"],
-        "departmentPositions": parsed["departmentPositions"],
-        "debates": parsed["debates"],
-        "assumptions": _text_list(parsed.get("assumptions")),
-        "guardrails": _text_list(parsed.get("guardrails")),
-        "discussion": parsed["discussion"],
-        "round3": parsed.get("round3", []),
-    }
+    reviews = "\n\n".join(
+        f"### {next((s['name'] for s in roster if s['id'] == entry['agent']), entry['agent'])} (상호 검토)\n{_clip(entry['round2']['markdown'], 2500)}"
+        for entry in workflow.get("discussion") or [] if (entry.get("round2") or {}).get("markdown"))
+    synthesis = (workflow.get("synthesis") or {}).get("markdown")
+    return "\n".join(filter(None, [
+        f"너는 {agent_label(manager)}이다. 역할 정의서(SOUL.md)에 따라 직원 답변을 취합해 대표 보고서를 작성하라.",
+        f'대표가 지시한 업무: "{event_text}"',
+        f"업무 유형: {classification['label']}. 대표의 최종 결정 질문: {classification['decisionQuestion']}" if classification else "",
+        f"## 직원 답변\n{_agent_markdown_blocks(roster, staff_reports) or '(응답한 직원 없음)'}",
+        f"## 상호 검토\n{reviews}" if reviews else "",
+        f"## 종합금융본부 대안 합성\n{synthesis}" if synthesis else "",
+        f"## 참고 계산\n{_calculation_lines(workflow['calculations'])}" if workflow.get("calculations") else "",
+        f"미응답 부서: {names(missing_ids)}. 이 부서의 의견은 추정하지 말고 보고서에 '미응답'으로 적어라.",
+        f"이번에 호출하지 않은 관련 부서: {names(unselected_ids)}." if unselected_ids else "",
+        f"참고 주의사항: {' / '.join(workflow['guardrailFlags'])}" if workflow.get("guardrailFlags") else "",
+        "직원들의 답변·검토 내용을 종합해 대표가 바로 결정할 수 있는 마크다운 보고서를 작성하라. 첫 줄은 `# 업무 요약 제목`(20자 이내)이고, 지시문을 그대로 복사하지 않는다.",
+        "권장 구성: 결론(추천안·핵심 숫자·대표가 결정할 사항 3줄) / 대안 비교(표 가능) / 부서별 핵심 의견 / 쟁점과 합의 결과 / 가정과 확인 필요 데이터 / 후속 조치(담당·내용·기한 표) / 유의사항.",
+        "숫자는 직원 답변과 참고 계산에 있는 것만 쓰고, 없는 사실은 만들지 않는다. 후속 조치의 기한은 비워 두지 말고 D+일 같은 상대 일정으로라도 채운다. 코드펜스로 감싸지 말고 보고서만 출력하라.",
+    ]))
 
 
 def build_hermes_env() -> dict:
@@ -347,8 +252,8 @@ def build_hermes_env() -> dict:
     return env
 
 
-def run_hermes(prompt: str, normalize, label: str, profile: str, model: str | None = None) -> dict:
-    """한 번 호출하고 결과 또는 오류를 반환한다."""
+def run_hermes(prompt: str, label: str, profile: str, model: str | None = None) -> dict:
+    """한 번 호출하고 마크다운 답변 또는 오류를 반환한다. 응답 형식은 검증하지 않는다."""
     started = time.monotonic()
     raw = ""
     debug = os.environ.get("KIS_AI_DEBUG") == "1"
@@ -382,17 +287,10 @@ def run_hermes(prompt: str, normalize, label: str, profile: str, model: str | No
         if proc.returncode != 0:
             detail = (proc.stderr or raw).strip()[:300]
             return {"error": {"code": "process_error", "message": f"Hermes 종료코드 {proc.returncode}: {detail}"}}
-        match = re.search(r"\{[\s\S]*\}", raw)
-        if match:
-            try:
-                parsed = json.loads(match.group(0))
-            except json.JSONDecodeError as exc:
-                return {"error": {"code": "invalid_json", "message": f"JSON 파싱 오류: {exc.msg}"}}
-            normalized = normalize(parsed)
-            if normalized:
-                return {"value": normalized}
-            return {"error": {"code": "invalid_response", "message": "응답에 필수 항목이 없습니다."}}
-        return {"error": {"code": "invalid_json", "message": "JSON 응답이 없습니다."}}
+        text = strip_outer_fence(raw)
+        if not text:
+            return {"error": {"code": "empty_response", "message": "응답 내용이 비어 있습니다."}}
+        return {"value": {"markdown": text}}
     except subprocess.TimeoutExpired as exc:
         raw = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         return {"error": {"code": "timeout", "message": f"{timeout:g}초 응답 시간 초과"}}
@@ -442,36 +340,40 @@ def ensure_hermes_profile(staff: dict) -> bool:
     return True
 
 
-def run_hermes_with_retry(prompt: str, normalize, label: str, profile: str, model: str | None = None) -> dict:
+def run_hermes_with_retry(prompt: str, label: str, profile: str, model: str | None = None, on_progress=None) -> dict:
+    """일시적 실패(프로세스 오류·시간 초과·빈 응답)는 1초, 2초 간격으로 최대 2회 재시도한다."""
+    phase = label.split(":")[0]
+    if on_progress:
+        on_progress({"type": "progress", "agent": profile, "phase": phase, "status": "started"})
     for attempt in range(MAX_RETRIES + 1):
-        result = run_hermes(prompt, normalize, label, profile, model)
-        if "value" in result:
+        result = run_hermes(prompt, label, profile, model)
+        if "value" in result or attempt == MAX_RETRIES:
+            if on_progress:
+                on_progress({"type": "progress", "agent": profile, "phase": phase,
+                             "status": "completed" if "value" in result else "failed"})
             return result
-        if attempt < MAX_RETRIES:
-            time.sleep(2 ** attempt)
+        time.sleep(2 ** attempt)
     return result
 
 
 def detect_guardrail_concerns(text: str) -> list[str]:
     flags = []
     if re.search(r"고객.{0,8}(?:개인정보|실명|연락처|주민번호|계좌)", text):
-        flags.append("고객 개인정보를 요청하거나 포함한 지시는 외부 AI로 전송하지 않습니다. 비식별화한 가상 데이터로 다시 지시하세요.")
+        flags.append("고객 개인정보가 포함될 수 있으니 실제 고객정보 대신 비식별화한 가상 데이터를 사용하세요.")
     if re.search(r"\b\d{6}[- ]?[1-4]\d{6}\b", text):
-        flags.append("주민등록번호 형식 개인정보가 탐지되어 외부 AI로 전송하지 않았습니다. 비식별화 후 다시 지시하세요.")
+        flags.append("주민등록번호 형식이 포함되어 있습니다. 비식별화를 권장합니다.")
     if re.search(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text, re.I):
-        flags.append("이메일 주소 형식 개인정보가 탐지되어 외부 AI로 전송하지 않았습니다. 비식별화 후 다시 지시하세요.")
+        flags.append("이메일 주소 형식이 포함되어 있습니다. 비식별화를 권장합니다.")
     if re.search(r"\b01[016789][ -]?\d{3,4}[ -]?\d{4}\b", text):
-        flags.append("휴대전화번호 형식 개인정보가 탐지되어 외부 AI로 전송하지 않았습니다. 비식별화 후 다시 지시하세요.")
+        flags.append("휴대전화번호 형식이 포함되어 있습니다. 비식별화를 권장합니다.")
     if re.search(r"(?:계좌(?:번호)?|카드(?:번호)?)[\s:#-]*\d{8,19}", text):
-        flags.append("계좌·카드 번호 형식 개인정보가 탐지되어 외부 AI로 전송하지 않았습니다. 비식별화 후 다시 지시하세요.")
-    if re.search(r"고객\s*(?:성명|이름)\s*[:=]?\s*[가-힣]{2,4}|고객\s+[가-힣]{2,4}(?:님|씨)", text):
-        flags.append("고객 이름 형식 개인정보가 탐지되어 외부 AI로 전송하지 않았습니다. 비식별화 후 다시 지시하세요.")
+        flags.append("계좌·카드 번호 형식이 포함되어 있습니다. 비식별화를 권장합니다.")
     if re.search(r"(?:RMSC|리스크관리위원회).{0,30}(?:승인\s*전|승인\s*없이).{0,15}(?:기표|집행)|(?:기표|집행).{0,30}(?:RMSC|리스크관리위원회).{0,15}(?:승인\s*전|승인\s*없이)", text, re.I):
-        flags.append("RMSC 승인 전 기표·집행 요청은 허용하지 않습니다. 승인 후 집행 조건을 확인하세요.")
+        flags.append("RMSC 승인 전 기표·집행은 사내 절차상 허용되지 않으므로 승인 후 집행 조건을 함께 안내하세요.")
     if re.search(r"(?:딜|deal|미공개).{0,35}(?:외부\s*(?:공유|전달|발송)|제3자\s*제공)|(?:외부\s*(?:공유|전달|발송)|제3자\s*제공).{0,35}(?:딜|deal|미공개)", text, re.I):
-        flags.append("미공개 딜 정보를 외부에 공유·발송하지 않습니다. 승인된 비식별 자료와 수신자 권한을 확인하세요.")
-    if "외부 발송" in text and not re.search(r"(?:법무|준법).{0,20}(?:검수|승인|확인)", text):
-        flags.append("법무지원부 검수 전 외부 발송은 보류해야 합니다.")
+        flags.append("미공개 딜 정보의 외부 공유는 승인된 비식별 자료와 수신자 권한 확인이 필요합니다.")
+    if re.search(r"외부\s*발송", text) and not re.search(r"(?:법무|준법).{0,20}(?:검수|승인|확인)", text):
+        flags.append("외부 발송 전 법무지원부 검수가 필요합니다.")
     return flags
 
 
@@ -499,238 +401,283 @@ def infer_finance_inputs(text: str, explicit_inputs, category: str) -> tuple[dic
     return inputs, illustrative
 
 
-def generate_staff_reports(event_text: str, staff_ids=None, use_hermes: bool = False, financial_inputs=None, round3: bool = False) -> dict:
-    """디지털 분류 후 선택된 관련 부서를 워크플로 순서로 호출한다."""
+def _to_answer(staff: dict, markdown: str) -> dict:
+    return {"agent": staff["name"], "markdown": markdown, **summarize_markdown(markdown)}
+
+
+def generate_staff_reports(event_text: str, staff_ids=None, use_hermes: bool = False, financial_inputs=None, on_progress=None) -> dict:
+    """AI 총괄 매니저가 분류하고, 선택된 모든 에이전트가 워크플로 순서대로 답한 뒤 서로의 답을 검토한다."""
     if not use_hermes:
         return {"source": "error", "staffReports": {}, "errors": [{"agent": None, "code": "disabled", "message": "Hermes 호출이 비활성화되어 있습니다."}]}
     if staff_ids is not None and (not isinstance(staff_ids, list) or not staff_ids or any(sid not in STAFF_ORDER for sid in staff_ids)):
         return {"source": "error", "staffReports": {}, "errors": [{"agent": None, "code": "invalid_selection", "message": "유효한 직원을 한 명 이상 선택하세요."}]}
-    ids = staff_ids if staff_ids is not None else STAFF_ORDER
+    ids = list(dict.fromkeys(staff_ids if staff_ids is not None else STAFF_ORDER))
     roster = load_roster()
-    manager = next(s for s in roster if s["id"] == "digital")
-    if not ensure_hermes_profile(manager):
-        return {"source": "error", "staffReports": {}, "errors": [{"agent": "digital", "code": "profile_error", "message": "디지털 프로필이 없거나 동기화할 수 없습니다."}]}
-    blocked_flags = detect_guardrail_concerns(event_text)
-    if blocked_flags:
-        return {
-            "source": "blocked", "staffReports": {},
-            "errors": [{"agent": "legal", "code": "guardrail_block", "message": flag} for flag in blocked_flags],
-            "classification": {"category": "guardrail_concern", "label": WORKFLOWS["guardrail_concern"]["label"],
-                               "decisionQuestion": "이 지시를 비식별화·법무 검수 후 안전하게 진행할까요?"},
-            "workflowStages": [], "plannedStaffIds": [],
-            "excludedStaffIds": [sid for sid in ids if sid != "digital"],
-            "unselectedStaffIds": [sid for stage in WORKFLOWS["guardrail_concern"]["stages"] for sid in stage if sid not in ids],
-            "guardrailFlags": blocked_flags, "discussion": [], "synthesis": None, "calculations": [],
-        }
-    classified = run_hermes_with_retry(build_classification_prompt(event_text), normalize_classification, "classification", "digital", WORKFLOW_SETTINGS["models"]["judgment"])
-    if "error" in classified:
-        return {"source": "error", "staffReports": {}, "errors": [{"agent": "digital", **classified["error"]}]}
-    classification = classified["value"]
-    candidate_stages = [[sid for sid in stage if sid in ids] for stage in WORKFLOWS[classification["category"]]["stages"]]
-    candidate_stages = [stage for stage in candidate_stages if stage]
-    capped_ids = [sid for stage in candidate_stages for sid in stage][:WORKFLOW_SETTINGS["maxParticipants"]]
-    stages = [[sid for sid in stage if sid in capped_ids] for stage in candidate_stages]
+    by_id = {s["id"]: s for s in roster}
+    if not ensure_hermes_profile(by_id["project_manager"]):
+        return {"source": "error", "staffReports": {}, "errors": [{"agent": "project_manager", "code": "profile_error", "message": "AI 총괄 매니저 프로필이 없거나 동기화할 수 없습니다."}]}
+    notes = detect_guardrail_concerns(event_text)
+    errors: list[dict] = []
+    progress_notes: list[str] = []
+
+    classified = run_hermes_with_retry(build_classification_prompt(event_text), "classification", "project_manager", WORKFLOW_SETTINGS["models"]["judgment"], on_progress)
+    if "value" in classified:
+        classification = parse_classification(classified["value"]["markdown"])
+    else:
+        classification = {"category": "general", "label": GENERAL_WORKFLOW["label"], "decisionQuestion": DEFAULT_QUESTION}
+        progress_notes.append(f"AI 총괄 매니저의 업무 분류가 실패해 일반 업무로 진행했습니다: {classified['error']['message']}")
+    workflow = workflow_for(classification["category"])
+    specialists = [sid for sid in ids if sid != "project_manager"]
+    stages = [[sid for sid in stage if sid in specialists] for stage in workflow["stages"]]
     stages = [stage for stage in stages if stage]
+    extra = [sid for sid in specialists if sid not in {item for stage in stages for item in stage}]
+    if extra:
+        stages.append(extra)
     planned = [sid for stage in stages for sid in stage]
-    unselected = [sid for stage in WORKFLOWS[classification["category"]]["stages"] for sid in stage if sid not in ids]
-    excluded = [sid for sid in ids if sid != "digital" and sid not in planned]
-    limited = [sid for stage in candidate_stages for sid in stage if sid not in planned]
-    metadata = {"classification": classification, "workflowStages": stages, "plannedStaffIds": planned, "excludedStaffIds": excluded,
-                "unselectedStaffIds": unselected, "limitExcludedStaffIds": limited}
-    if not planned:
-        return {"source": "error", "staffReports": {}, "errors": [{"agent": None, "code": "no_relevant_staff", "message": "선택한 직원 중 이 업무의 담당 부서가 없습니다. 담당 직원을 추가로 선택하세요."}], **metadata}
-    selected_roster = [s for s in roster if s["id"] in planned or s["id"] == "digital"]
-    by_id = {s["id"]: s for s in selected_roster}
+    unselected = [sid for stage in workflow["stages"] for sid in stage if sid not in ids]
+    metadata = {"classification": classification, "workflowStages": stages, "plannedStaffIds": planned, "excludedStaffIds": [],
+                "unselectedStaffIds": unselected, "limitExcludedStaffIds": []}
+    if on_progress:
+        on_progress({"type": "planned", "plannedStaffIds": planned, "excludedStaffIds": []})
+    if len(planned) > WORKFLOW_SETTINGS["maxParticipants"]:
+        return {"source": "error", "staffReports": {}, "errors": [{"agent": None, "code": "participant_limit",
+                "message": f"선택한 직원 {len(planned)}명이 참여 인원 제한 {WORKFLOW_SETTINGS['maxParticipants']}명을 초과합니다. 인원을 줄이거나 설정을 조정하세요."}], **metadata}
 
-    def work(staff: dict):
-        if not ensure_hermes_profile(staff):
-            return staff["id"], {"error": {"code": "profile_error", "message": "Hermes 프로필이 없거나 동기화할 수 없습니다."}}
-        return staff["id"], run_hermes_with_retry(
-            build_staff_report_prompt(event_text, staff, selected_roster, classification, calculations),
-            lambda value: normalize_round1(value, staff, calculations),
-            f"staff-report:{staff['id']}", staff["id"], WORKFLOW_SETTINGS["models"]["judgment"])
-
-    results = []
     finance_inputs, illustrative = infer_finance_inputs(event_text, financial_inputs, classification["category"])
     calculations = calculate_finance(finance_inputs)
     if illustrative:
         calculations = [{**item, "label": f"예시 가정 · {item['label']}",
                          "assumptions": f"{item['assumptions']} 입력 누락으로 설정값을 사용한 예시이며, 실제 업무 수치가 아닙니다."}
                         for item in calculations]
+
+    def work(sid: str):
+        staff = by_id[sid]
+        if not ensure_hermes_profile(staff):
+            return sid, {"error": {"code": "profile_error", "message": "Hermes 프로필이 없거나 동기화할 수 없습니다."}}
+        return sid, run_hermes_with_retry(
+            build_staff_report_prompt(event_text, staff, roster, classification, calculations, notes),
+            f"staff-report:{sid}", sid, WORKFLOW_SETTINGS["models"]["judgment"], on_progress)
+
+    staff_reports: dict[str, dict] = {}
     for stage in stages:
         with ThreadPoolExecutor(max_workers=len(stage)) as pool:
-            results.extend(pool.map(work, [by_id[sid] for sid in stage]))
-    reports = {sid: result["value"] for sid, result in results if "value" in result}
-    errors = [{"agent": sid, **result["error"]} for sid, result in results if "error" in result]
-    round1 = {sid: {key: report[key] for key in ("position", "analysis", "numbers", "risks", "proposal", "requests", "assumptions", "guardrail_flags")}
-              for sid, report in reports.items()}
-    def review(sid):
-        staff = by_id[sid]
-        outcome = run_hermes_with_retry(build_round2_prompt(event_text, classification["decisionQuestion"], staff, round1),
-                                        lambda value: normalize_round2(value, staff), f"round2:{sid}", sid,
-                                        WORKFLOW_SETTINGS["models"]["review"])
-        return sid, outcome
-    if WORKFLOW_SETTINGS["rounds"]["review"] >= 2:
-        with ThreadPoolExecutor(max_workers=max(1, len(round1))) as pool:
-            review_results = list(pool.map(review, round1))
-    else:
-        review_results = []
-    round2 = {sid: result["value"] for sid, result in review_results if "value" in result}
-    errors.extend({"agent": sid, "phase": "round2", **result["error"]} for sid, result in review_results if "error" in result)
-    discussion = [{"agent": sid, "round1": round1[sid], "round2": round2.get(sid)} for sid in round1]
-    round3_results = []
-    if round3 and WORKFLOW_SETTINGS["rounds"]["round3Enabled"]:
-        unresolved = [entry for entry in discussion if entry["round2"] and entry["round2"]["unresolved_issues"]]
-        def third(entry):
-            sid = entry["agent"]
-            prompt = (f"대표 질문: {classification['decisionQuestion']}\n미해결 쟁점: {json.dumps(unresolved, ensure_ascii=False)}\n"
-                      '최종 입장을 JSON으로: {"agent":"부서","issue":"쟁점","final_position":"입장","resolution":"근거"}')
-            outcome = run_hermes_with_retry(prompt,
-                lambda value: value if isinstance(value, dict) and all(_is_text(value.get(k)) for k in ("issue", "final_position", "resolution")) else None,
-                f"round3:{sid}", sid, WORKFLOW_SETTINGS["models"]["review"])
-            return sid, outcome
-        with ThreadPoolExecutor(max_workers=max(1, len(unresolved))) as pool:
-            third_results = list(pool.map(third, unresolved))
-        round3_results = [{"agent": sid, **result["value"]} for sid, result in third_results if "value" in result]
-        errors.extend({"agent": sid, "phase": "round3", **result["error"]} for sid, result in third_results if "error" in result)
-
-    synthesis, synthesis_error = None, None
-    if classification["category"] != "guardrail_concern":
-        if "comprehensive" not in reports:
-            synthesis_error = {"agent": "comprehensive", "phase": "synthesis",
-                              "code": "not_selected" if "comprehensive" in unselected else "no_response",
-                              "message": "종합금융본부 허브가 응답하지 않아 대안 합성을 완료하지 못했습니다."}
-        else:
-            prompt = "\n".join([
-                f"대표 지시: {event_text}", f"대표 결정 질문: {classification['decisionQuestion']}",
-                f"독립 판단: {json.dumps(round1, ensure_ascii=False)}",
-                f"상호 검토: {json.dumps(round2, ensure_ascii=False)}",
-                f"검증 계산값: {json.dumps(calculations, ensure_ascii=False)}",
-                "종합금융본부 허브로서 실행 가능한 대안 2~3개를 비교·추천하라. 숫자는 검증 계산만 인용하고 그 외는 미확인 표시. 각 대안에 부서별 찬반, 잔여 위험·완화, 실행 담당·기한 포함.",
-                'JSON: {"alternatives":[{"name":"","core":"","numbers":[{"item":"","value":"","formula":""}],"departmentPositions":[{"department":"","position":""}],"risks":[""],"mitigations":[""],"actions":[{"owner":"","task":"","due":""}]}],"recommended":"","recommendationReason":"","wrongIf":""}',
-            ])
-            outcome = run_hermes_with_retry(prompt, normalize_alternatives, "synthesis", "comprehensive", WORKFLOW_SETTINGS["models"]["synthesis"])
+            stage_results = list(pool.map(work, stage))
+        for sid, outcome in stage_results:
             if "value" in outcome:
-                synthesis = outcome["value"]
+                staff_reports[sid] = _to_answer(by_id[sid], outcome["value"]["markdown"])
             else:
-                synthesis_error = {"agent": "comprehensive", "phase": "synthesis", **outcome["error"]}
-        if synthesis_error:
-            errors.append(synthesis_error)
-    return {"source": "partial" if reports and errors else "hermes-copilot-live" if reports else "error",
-            "staffReports": reports, "errors": errors, **metadata, "round1": round1, "round2": round2,
-            "discussion": discussion, "round3": round3_results, "synthesis": synthesis,
-            "synthesisError": synthesis_error, "calculations": calculations,
-            "guardrailFlags": [f"적용 기준: {rule} (예외 승인 없이 적용)" for rule in IMMUTABLE_GUARDRAILS],
-            "rounds": {"judgment": WORKFLOW_SETTINGS["rounds"]["judgment"], "review": WORKFLOW_SETTINGS["rounds"]["review"],
-                       "round3Enabled": bool(round3 and WORKFLOW_SETTINGS["rounds"]["round3Enabled"])}}
+                errors.append({"agent": sid, **outcome["error"]})
+
+    report_ids = list(staff_reports)
+    reviews: dict[str, dict] = {}
+    if WORKFLOW_SETTINGS["rounds"]["review"] >= 2 and len(report_ids) > 1:
+        def review(sid: str):
+            return sid, run_hermes_with_retry(
+                build_round2_prompt(event_text, classification["decisionQuestion"], by_id[sid], staff_reports, roster),
+                f"round2:{sid}", sid, WORKFLOW_SETTINGS["models"]["review"], on_progress)
+
+        with ThreadPoolExecutor(max_workers=len(report_ids)) as pool:
+            review_results = list(pool.map(review, report_ids))
+        for sid, outcome in review_results:
+            if "value" in outcome:
+                reviews[sid] = _to_answer(by_id[sid], outcome["value"]["markdown"])
+            else:
+                errors.append({"agent": sid, "phase": "round2", **outcome["error"]})
+    discussion = [{"agent": sid,
+                   "round1": {"position": staff_reports[sid]["headline"], "markdown": staff_reports[sid]["markdown"]},
+                   "round2": {"revised_position": reviews[sid]["headline"], "markdown": reviews[sid]["markdown"]} if sid in reviews else None}
+                  for sid in report_ids]
+
+    synthesis = None
+    if "comprehensive" in staff_reports:
+        outcome = run_hermes_with_retry(
+            build_synthesis_prompt(event_text, classification["decisionQuestion"], staff_reports, reviews, roster, calculations),
+            "synthesis", "comprehensive", WORKFLOW_SETTINGS["models"]["synthesis"], on_progress)
+        if "value" in outcome:
+            markdown = outcome["value"]["markdown"]
+            synthesis = {"markdown": markdown, **summarize_markdown(markdown)}
+        else:
+            errors.append({"agent": "comprehensive", "phase": "synthesis", **outcome["error"]})
+    if report_ids:
+        source = "partial" if errors else "hermes-copilot-live"
+    else:
+        source = "error" if planned else "hermes-copilot-live"
+    return {"source": source, "staffReports": staff_reports, "errors": errors, "notes": progress_notes, **metadata,
+            "discussion": discussion, "synthesis": synthesis, "calculations": calculations, "guardrailFlags": notes,
+            "rounds": {"judgment": WORKFLOW_SETTINGS["rounds"]["judgment"], "review": WORKFLOW_SETTINGS["rounds"]["review"]}}
 
 
-def generate_final_report(event_text: str, staff_reports: dict, use_hermes: bool = False, missing_ids: list[str] | None = None, classification: dict | None = None, unselected_ids: list[str] | None = None, discussion=None, round3=None, synthesis=None, calculations=None, guardrail_flags=None) -> dict:
-    """2단계: 디지털(총괄 매니저)의 Hermes 프로필이 에이전트 산출물을 자료로 하나의 통합 보고서를 작성."""
-    ids = [sid for sid in STAFF_ORDER if isinstance(staff_reports, dict) and sid in staff_reports]
-    normalized = normalize_staff_reports(staff_reports, ids) if ids else None
-    if not use_hermes or not normalized:
-        return {"source": "error", "report": None, "errors": [{"agent": "digital", "code": "invalid_input", "message": "유효한 직원 응답과 활성화된 Hermes가 필요합니다."}]}
-    if classification and classification["category"] != "guardrail_concern" and not synthesis:
-        return {"source": "error", "report": None, "errors": [{"agent": "comprehensive", "code": "synthesis_required", "message": "종합금융본부 대안 합성 결과가 없어 통합 보고서를 작성하지 않았습니다."}]}
+def _compile_answers(roster: list[dict], staff_reports: dict, discussion: list, synthesis, missing_ids: list[str], reason: str) -> str:
+    """AI 총괄 매니저가 쓰지 못했을 때도 보고서 문서가 남도록, 직원 답변 원문을 그대로 모은 취합본을 만든다(AI 보고서가 아님을 명시)."""
+    names = [s["name"] for s in roster if s["id"] in missing_ids]
+    reviewed = [entry for entry in discussion if isinstance(entry, dict) and entry.get("round2")]
+    review_blocks = "\n\n".join(
+        f"### {next((s['name'] for s in roster if s['id'] == entry.get('agent')), entry.get('agent'))}\n{entry['round2'].get('markdown', '')}"
+        for entry in reviewed)
+    return "\n\n".join(filter(None, [
+        "# 직원 답변 취합본",
+        f"> AI 총괄 매니저가 보고서를 작성하지 못해 직원 답변 원문을 그대로 모았습니다. (사유: {reason})",
+        f"> 미응답: {', '.join(names)}" if names else "",
+        "## 직원 답변",
+        _agent_markdown_blocks(roster, staff_reports) or "(응답한 직원이 없습니다)",
+        f"## 상호 검토\n{review_blocks}" if reviewed else "",
+        f"## 종합금융본부 대안 합성\n{synthesis['markdown']}" if isinstance(synthesis, dict) and synthesis.get("markdown") else "",
+    ]))
+
+
+def _normalize_reports(staff_reports: dict) -> dict:
+    out = {}
+    for sid in STAFF_ORDER:
+        if sid not in staff_reports:
+            continue
+        value = staff_reports[sid]
+        if isinstance(value, str):
+            markdown = value
+        elif isinstance(value, dict) and _is_text(value.get("markdown")):
+            markdown = value["markdown"]
+        else:
+            value = value if isinstance(value, dict) else {}
+            bullets = [f"- {item}" for item in value["bullets"]] if isinstance(value.get("bullets"), list) else []
+            markdown = "\n".join(item for item in [value.get("headline"), *bullets] if item)
+        out[sid] = {"markdown": str(markdown or "(내용 없음)")}
+    return out
+
+
+def generate_final_report(event_text: str, staff_reports: dict, use_hermes: bool = False, missing_ids: list[str] | None = None, classification: dict | None = None, unselected_ids: list[str] | None = None, discussion=None, synthesis=None, calculations=None, guardrail_flags=None, on_progress=None, incomplete_phases=None) -> dict:
+    """AI 총괄 매니저가 직원 답변을 취합해 마크다운 보고서를 쓰고 HTML로 변환한다. 호출이 끝내 실패하면 취합본으로 대신한다."""
+    if not use_hermes or not isinstance(staff_reports, dict):
+        return {"source": "error", "report": None, "errors": [{"agent": "project_manager", "code": "invalid_input", "message": "업무 지시와 활성화된 Hermes가 필요합니다."}]}
+    missing_ids, unselected_ids = missing_ids or [], unselected_ids or []
+    discussion = discussion or []
     roster = load_roster()
-    manager = next((s for s in roster if s["id"] == "digital"), roster[0])
+    manager = next((s for s in roster if s["id"] == "project_manager"), roster[0])
+    reports = _normalize_reports(staff_reports)
+    name_of = {s["id"]: s["name"] for s in roster}
+    incomplete_reasons = [
+        *([f"미응답 부서: {', '.join(s['name'] for s in roster if s['id'] in missing_ids)}"] if missing_ids else []),
+        *[f"{name_of.get(item['agent'], item['agent'])}: {'대안 합성' if item['phase'] == 'synthesis' else '상호 검토'} 미완료" for item in incomplete_phases or []],
+    ]
+
+    def build(markdown: str, compiled: bool = False) -> dict:
+        return {"title": title_from_markdown(markdown), "markdown": markdown, "html": markdown_to_html(markdown),
+                "compiled": compiled, "incompleteReasons": incomplete_reasons}
+
+    def fallback(error: dict) -> dict:
+        markdown = _compile_answers(roster, reports, discussion, synthesis, missing_ids, error["message"])
+        return {"source": "compiled", "report": build(markdown, True), "errors": [error]}
+
     if not ensure_hermes_profile(manager):
-        return {"source": "error", "report": None, "errors": [{"agent": "digital", "code": "profile_error", "message": "Hermes 프로필이 없거나 동기화할 수 없습니다."}]}
+        return fallback({"agent": "project_manager", "code": "profile_error", "message": "AI 총괄 매니저 프로필이 없거나 동기화할 수 없습니다."})
     outcome = run_hermes_with_retry(
-        build_final_report_prompt(event_text, normalized, roster, missing_ids, classification, unselected_ids,
-                                  {"discussion": discussion or [], "round3": round3 or [], "synthesis": synthesis,
-                                   "calculations": calculations or [], "guardrailFlags": guardrail_flags or []}),
-        normalize_final_report, "final-report", manager["id"], WORKFLOW_SETTINGS["models"]["summary"]
-    )
+        build_final_report_prompt(event_text, reports, roster, missing_ids, classification, unselected_ids,
+                                  {"discussion": discussion, "synthesis": synthesis, "calculations": calculations or [],
+                                   "guardrailFlags": guardrail_flags or []}),
+        "final-report", manager["id"], WORKFLOW_SETTINGS["models"]["summary"], on_progress)
     if "value" in outcome:
-        outcome["value"]["alternatives"] = synthesis.get("alternatives", []) if synthesis else []
-        outcome["value"]["recommended"] = synthesis.get("recommended", "") if synthesis else ""
-        outcome["value"]["recommendationReason"] = synthesis.get("recommendationReason", "") if synthesis else ""
-        outcome["value"]["wrongIf"] = synthesis.get("wrongIf", "") if synthesis else ""
-        outcome["value"]["departmentPositions"] = [
-            {"department": next((staff["name"] for staff in STAFF_ROSTER if staff["id"] == sid), sid),
-             "round1": report.get("position", "미응답"),
-             "round2": next((entry.get("round2", {}).get("revised_position", "미응답") for entry in (discussion or []) if entry["agent"] == sid and entry.get("round2")), "미응답")}
-            for sid, report in normalized.items()
-        ]
-        outcome["value"]["discussion"] = discussion or []
-        outcome["value"]["round3"] = round3 or []
-        outcome["value"]["assumptions"] = sorted({item for report in normalized.values() for item in report.get("assumptions", [])})
-        outcome["value"]["guardrails"] = guardrail_flags or []
-        outcome["value"]["calculations"] = calculations or []
-        return {"source": "hermes-copilot-live", "report": outcome["value"], "errors": []}
-    return {"source": "error", "report": None, "errors": [{"agent": "digital", **outcome["error"]}]}
+        return {"source": "hermes-copilot-live", "report": build(outcome["value"]["markdown"]), "errors": []}
+    return fallback({"agent": "project_manager", **outcome["error"]})
 
 
-def save_final_report(task_id: str, report: dict, staff_ids: list[str], missing_ids: list[str] | None = None, classification: dict | None = None, unselected_ids: list[str] | None = None) -> str:
-    """통합 업무 보고서를 reports/ 폴더에 HTML로 저장한다."""
-    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", task_id or "KIS-LIVE") or "KIS-LIVE"
-    report_path = REPORTS_DIR / f"{safe_id}_통합업무보고서.html"
-    labels = [agent_label(s) for s in STAFF_ROSTER if s["id"] in staff_ids]
-    missing = [s["name"] for s in STAFF_ROSTER if s["id"] in (missing_ids or [])]
-    unselected = [s["name"] for s in STAFF_ROSTER if s["id"] in (unselected_ids or [])]
-    esc = html.escape
-    sections = "".join(
-        f"<section><h2>{i}. {esc(section['heading'])}</h2>"
-        + "".join(f"<p>{esc(p)}</p>" for p in section["paragraphs"])
-        + ("<ul>" + "".join(f"<li>{esc(b)}</li>" for b in section["bullets"]) + "</ul>" if section["bullets"] else "")
-        + "</section>"
-        for i, section in enumerate(report["sections"], 1)
+def work_records_dir() -> Path:
+    return Path(os.environ.get("KIS_WORK_DIR") or ROOT_DIR / "work_records")
+
+
+def safe_task_id(task_id) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]", "", str(task_id or ""))[:60] or f"KIS-{int(time.time() * 1000)}"
+
+
+def _now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _staff_name(sid: str) -> str:
+    return next((s["name"] for s in STAFF_ROSTER if s["id"] == sid), sid)
+
+
+def _staff_label(sid: str) -> str:
+    staff = next((s for s in STAFF_ROSTER if s["id"] == sid), None)
+    return agent_label(staff) if staff else sid
+
+
+def _demote(markdown) -> str:
+    return re.sub(r"^(#{1,4})(\s)", r"\1##\2", str(markdown), flags=re.M)
+
+
+def _record_folder(task_id) -> Path:
+    folder = work_records_dir() / safe_task_id(task_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def build_request_markdown(task_id, event_text: str, result: dict) -> str:
+    reports = result.get("staffReports") or {}
+    errors = result.get("errors") or []
+    classification = result.get("classification")
+    lines = [
+        f"# [{safe_task_id(task_id)}] 업무 요청 및 직원 답변",
+        "",
+        f"- 기록 시각: {_now_iso()}",
+        f"- 업무 유형: {classification['label']}" if classification else "",
+        f"- 대표 결정 질문: {classification['decisionQuestion']}" if classification else "",
+        f"- 답변한 직원: {', '.join(_staff_name(sid) for sid in reports) or '없음'}",
+        ("- 미응답·오류: " + " / ".join(
+            f"{_staff_name(e['agent']) if e.get('agent') else '서버'}{'(' + e['phase'] + ')' if e.get('phase') else ''} — {e.get('message')}"
+            for e in errors)) if errors else "",
+        "",
+        "## 업무 요청",
+        "\n".join(f"> {line}" for line in str(event_text).split("\n")),
+        "",
+        "## 직원 답변",
+    ]
+    for sid in reports:
+        lines.extend([f"### {_staff_label(sid)}", _demote(reports[sid]["markdown"]), ""])
+    if not reports:
+        lines.extend(["(응답한 직원이 없습니다)", ""])
+    reviews = [entry for entry in result.get("discussion") or [] if (entry.get("round2") or {}).get("markdown")]
+    if reviews:
+        lines.append("## 상호 검토")
+        for entry in reviews:
+            lines.extend([f"### {_staff_label(entry['agent'])}", _demote(entry["round2"]["markdown"]), ""])
+    synthesis = result.get("synthesis")
+    if synthesis and synthesis.get("markdown"):
+        lines.extend(["## 종합금융본부 대안 합성", _demote(synthesis["markdown"]), ""])
+    if result.get("calculations"):
+        lines.extend(["## 참고 계산", *[f"- {c['label']}: {c['value']} (계산식: {c['formula']}; 가정: {c['assumptions']})" for c in result["calculations"]], ""])
+    if result.get("guardrailFlags"):
+        lines.extend(["## 참고 주의사항", *[f"- {flag}" for flag in result["guardrailFlags"]], ""])
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() + "\n"
+
+
+def save_work_record(task_id, event_text: str, result: dict) -> str:
+    folder = _record_folder(task_id)
+    (folder / REQUEST_FILE).write_text(build_request_markdown(task_id, event_text, result), encoding="utf-8")
+    return str(folder.absolute())
+
+
+def build_report_html(task_id, report: dict, meta: dict | None = None) -> str:
+    meta = meta or {}
+    safe_id = escape_html(safe_task_id(task_id))
+    banner = ('<p class="warn"><strong>AI 총괄 매니저 응답 실패 · 직원 답변 취합본</strong> — 정식 보고서가 아닙니다.</p>'
+              if report.get("compiled") else "")
+    incomplete = (f'<p class="warn"><strong>미완성 항목:</strong> {escape_html(" · ".join(report["incompleteReasons"]))}</p>'
+                  if report.get("incompleteReasons") else "")
+    classification = meta.get("classification")
+    classification_html = (f'<p class="meta">{escape_html(classification["label"])} · 대표 결정 질문: {escape_html(classification["decisionQuestion"])}</p>'
+                           if classification else "")
+    return (
+        f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>{safe_id} 업무 보고서</title>'
+        "<style>body{font:15px/1.7 system-ui,sans-serif;max-width:920px;margin:40px auto;padding:0 24px;color:#17233b}h1,h2,h3{color:#173b67}h2{border-top:1px solid #dce3ec;padding-top:14px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9}blockquote{margin:8px 0;padding:4px 14px;border-left:4px solid #cbd5e1;color:#475569}.meta{color:#53627a}.warn{background:#fff4e5;border:1px solid #f0b36b;padding:10px 14px;border-radius:6px}code{background:#f1f5f9;padding:1px 4px;border-radius:3px}</style></head>"
+        f'<body><p class="meta">{safe_id} · 작성: {escape_html(_now_iso())}</p>{classification_html}{banner}{incomplete}{report["html"]}'
+        '<p class="meta">AI 초안입니다. 대표 승인 전 외부 발송·사내 시스템 등록 전에 검토하세요.</p></body></html>'
     )
-    actions = "".join(f"<tr><td>{esc(item['owner'])}</td><td>{esc(item['task'])}</td><td>{esc(item['due'])}</td></tr>" for item in report["actionItems"])
-    calculations = report.get("calculations", [])
-    calc_html = ("<h2>검증 계산</h2><table><thead><tr><th>항목</th><th>값</th><th>계산식</th><th>가정</th></tr></thead><tbody>"
-                 + "".join(f"<tr><td>{esc(item['label'])}</td><td>{esc(item['value'])}</td><td>{esc(item['formula'])}</td><td>{esc(item['assumptions'])}</td></tr>" for item in calculations)
-                 + "</tbody></table>") if calculations else ""
-    alternatives = report.get("alternatives", [])
-    alternative_html = ""
-    if alternatives:
-        rendered_alternatives = []
-        for item in alternatives:
-            position_text = " · ".join(f"{entry.get('department', '')}: {entry.get('position', '')}" for entry in item["departmentPositions"])
-            numbers_html = "".join(
-                f"<li>{esc(number.get('item', ''))}: {esc(number.get('value', ''))} ({esc(number.get('formula', ''))})</li>"
-                for number in item["numbers"]
-            )
-            risk_html = "".join(f"<li>잔여 위험: {esc(value)}</li>" for value in item["risks"])
-            mitigation_html = "".join(f"<li>완화: {esc(value)}</li>" for value in item["mitigations"])
-            action_html = "".join(
-                f"<li>실행: {esc(action['owner'])} · {esc(action['task'])} · {esc(action['due'])}</li>"
-                for action in item["actions"]
-            )
-            recommended = " · 추천" if item["name"] == report.get("recommended") else ""
-            rendered_alternatives.append(
-                f"<section><h3>{esc(item['name'])}{recommended}</h3><p>{esc(item['core'])}</p>"
-                f"<p><b>부서 입장:</b> {esc(position_text)}</p><ul>"
-                f"{numbers_html}{risk_html}{mitigation_html}{action_html}</ul></section>"
-            )
-        alternative_html = (
-            f"<h2>대안 비교 · 종합금융본부 허브 합성</h2><p><b>추천:</b> {esc(report.get('recommended', ''))} — "
-            f"{esc(report.get('recommendationReason', ''))} <b>재검토 조건:</b> {esc(report.get('wrongIf', ''))}</p>"
-            + "".join(rendered_alternatives)
-        )
-    discussion = report.get("discussion", [])
-    discussion_html = "<details><summary>토론 기록 (Round 1·2·3)</summary>" + "".join(
-        f"<article><b>{esc(entry['agent'])}</b><p>독립 판단: {esc((entry.get('round1') or {}).get('position', '미응답'))}</p>"
-        f"<p>검토 후: {esc((entry.get('round2') or {}).get('revised_position', '미응답'))}</p></article>"
-        for entry in discussion
-    ) + "</details>" if discussion else ""
-    meta = (f"<p>유형: {esc(classification['label'])} · 대표 결정 질문: {esc(classification['decisionQuestion'])}</p>" if classification else "")
-    document = (
-        "<!doctype html><html lang='ko'><head><meta charset='utf-8'>"
-        f"<title>{esc(safe_id)} 통합 업무 보고서</title>"
-        "<style>body{font:15px/1.65 system-ui,sans-serif;max-width:980px;margin:40px auto;padding:0 24px;color:#17233b}h1,h2{color:#173b67}section{border-top:1px solid #dce3ec;padding:12px 0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left}.meta{color:#53627a}</style></head><body>"
-        f"<h1>[{esc(safe_id)}] {esc(report['title'])}</h1><p class='meta'>작성: {dt.datetime.now(dt.timezone.utc).isoformat()}</p>"
-        f"<p><b>참여:</b> {esc(', '.join(labels))} · <b>미응답:</b> {esc(', '.join(missing) or '없음')} · "
-        f"<b>미선택:</b> {esc(', '.join(unselected) or '없음')}</p>{meta}<h2>요약</h2>"
-        f"<p>{esc(report['executiveSummary']).replace(chr(10), '<br>')}</p>{calc_html}{alternative_html}{sections}<h2>후속 조치</h2>"
-        f"<table><thead><tr><th>담당</th><th>내용</th><th>기한</th></tr></thead><tbody>{actions}</tbody></table>"
-        f"{discussion_html}<p class='meta'>AI 초안: 대표 승인과 법무 검수 전 외부 발송·사내 등록 금지.</p></body></html>"
-    )
-    report_path.write_text(document, encoding="utf-8")
-    return str(report_path)
+
+
+def save_final_report_files(task_id, report: dict, meta: dict | None = None) -> tuple[str, str]:
+    folder = _record_folder(task_id)
+    (folder / REPORT_MD_FILE).write_text(report["markdown"].strip() + "\n", encoding="utf-8")
+    html_path = folder / REPORT_HTML_FILE
+    html_path.write_text(build_report_html(task_id, report, meta), encoding="utf-8")
+    return str(folder.absolute()), str(html_path.absolute())
 
 
 class KisOfficeHandler(BaseHTTPRequestHandler):
@@ -749,6 +696,30 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
         return json.loads(raw or "{}")
+
+    def _progress_response(self, enabled: bool):
+        if not enabled:
+            return None, lambda payload: self._send_json(200, payload)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        lock = threading.Lock()
+        disconnected = False
+
+        def write(event):
+            nonlocal disconnected
+            with lock:
+                if disconnected:
+                    return
+                try:
+                    self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError) as exc:
+                    disconnected = True
+                    print(f"[kis-office] 진행 상황 연결 종료: {exc}", flush=True)
+
+        return write, lambda payload: write({"type": "result", "data": payload})
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -864,7 +835,17 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path == "/api/market-event":
+        if parsed.path == "/api/extract-attachments":
+            try:
+                if int(self.headers.get("Content-Length", "0")) > 9 * 1024 * 1024:
+                    raise AttachmentError("요청 크기가 9MB를 초과합니다.")
+                body = self._read_body()
+                if not isinstance(body, dict):
+                    raise AttachmentError("첨부 요청은 JSON 객체여야 합니다.")
+                self._send_json(200, {"attachments": extract_attachments(body.get("files"))})
+            except (ValueError, UnicodeDecodeError) as exc:
+                self._send_json(400, {"error": "attachment_error", "message": str(exc)})
+        elif parsed.path == "/api/market-event":
             self._post_market_event()
         elif parsed.path == "/api/final-report":
             self._post_final_report()
@@ -878,19 +859,38 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "event_required", "message": "시장 이벤트를 입력해주세요."})
             return
 
-        brief = generate_staff_reports(event_text, body.get("staffIds"), bool(body.get("useHermes")),
-                                       body.get("financialInputs"), bool(body.get("round3")))
-        self._send_json(
-            200,
+        on_progress, finish = self._progress_response(body.get("streamProgress") is True)
+        try:
+            brief = generate_staff_reports(event_text, body.get("staffIds"), bool(body.get("useHermes")),
+                                           body.get("financialInputs"), on_progress)
+        except Exception as exc:
+            if on_progress is None:
+                raise
+            finish({"source": "error", "errors": [{"message": f"업무 처리 오류: {exc}"}]})
+            return
+        task_id = str(body.get("taskId") or "KIS-LIVE")
+        errors = list(brief.get("errors") or [])
+        record_dir = None
+        if brief.get("staffReports"):
+            try:
+                record_dir = save_work_record(task_id, event_text, brief)
+            except OSError as exc:
+                errors.append({"agent": None, "code": "record_error", "message": f"업무 기록 저장 실패: {exc}"})
+        finish(
             {
-                "taskId": str(body.get("taskId") or "KIS-LIVE"),
+                "taskId": task_id,
                 "eventText": event_text,
                 "source": brief["source"],
                 "staffReports": brief["staffReports"],
-                "errors": brief["errors"],
+                "errors": errors,
+                "notes": brief.get("notes") or [],
+                "recordDir": record_dir,
+                "discussion": brief.get("discussion") or [],
+                "synthesis": brief.get("synthesis"),
+                "calculations": brief.get("calculations") or [],
+                "guardrailFlags": brief.get("guardrailFlags") or [],
                 **{key: brief[key] for key in ("classification", "workflowStages", "plannedStaffIds", "excludedStaffIds",
-                                               "unselectedStaffIds", "limitExcludedStaffIds", "discussion", "round3", "synthesis", "calculations",
-                                               "guardrailFlags", "rounds") if key in brief},
+                                               "unselectedStaffIds", "limitExcludedStaffIds") if brief.get("classification")},
             },
         )
 
@@ -910,24 +910,43 @@ class KisOfficeHandler(BaseHTTPRequestHandler):
         missing_ids = [sid for sid in STAFF_ORDER if sid in missing_ids and sid not in staff_ids]
         unselected_ids: list[str] = body.get("unselectedStaffIds") if isinstance(body.get("unselectedStaffIds"), list) else []
         unselected_ids = [sid for sid in STAFF_ORDER if sid in unselected_ids and sid not in staff_ids and sid not in missing_ids]
-        classification = normalize_classification(body.get("classification")) if body.get("classification") is not None else None
+        classification = sanitize_classification(body.get("classification")) if body.get("classification") is not None else None
         if body.get("classification") is not None and not classification:
             self._send_json(400, {"error": "invalid_classification", "message": "분류 결과가 올바르지 않습니다."})
             return
-        result = generate_final_report(event_text, staff_reports, bool(body.get("useHermes")), missing_ids, classification, unselected_ids,
-                                       body.get("discussion"), body.get("round3"), body.get("synthesis"),
-                                       body.get("calculations"), body.get("guardrailFlags"))
-        report_path = save_final_report(task_id, result["report"], staff_ids, missing_ids, classification, unselected_ids) if result["report"] else None
-        self._send_json(
-            200,
+        on_progress, finish = self._progress_response(body.get("streamProgress") is True)
+        phases = body.get("incompletePhases")
+        try:
+            result = generate_final_report(
+                event_text, staff_reports, bool(body.get("useHermes")), missing_ids, classification, unselected_ids,
+                body.get("discussion") if isinstance(body.get("discussion"), list) else [],
+                body.get("synthesis") if isinstance(body.get("synthesis"), dict) else None,
+                body.get("calculations") if isinstance(body.get("calculations"), list) else [],
+                body.get("guardrailFlags") if isinstance(body.get("guardrailFlags"), list) else [],
+                on_progress,
+                [item for item in phases if isinstance(item, dict) and item.get("agent") in STAFF_ORDER and item.get("phase") in ("round2", "synthesis")] if isinstance(phases, list) else [])
+        except Exception as exc:
+            if on_progress is None:
+                raise
+            finish({"source": "error", "report": None, "errors": [{"agent": "project_manager", "message": f"보고서 처리 오류: {exc}"}]})
+            return
+        errors = list(result["errors"])
+        record_dir = report_path = None
+        if result["report"]:
+            try:
+                record_dir, report_path = save_final_report_files(task_id, result["report"], {"classification": classification})
+            except OSError as exc:
+                errors.append({"agent": None, "code": "record_error", "message": f"보고서 저장 실패: {exc}"})
+        finish(
             {
                 "taskId": task_id,
                 "eventText": event_text,
                 "source": result["source"],
                 "report": result["report"],
                 "reportPath": report_path,
-                "errors": result["errors"],
-                "discussion": result["report"].get("discussion", []) if result["report"] else [],
+                "recordDir": record_dir,
+                "errors": errors,
+                "discussion": [],
             },
         )
 
@@ -940,8 +959,9 @@ if __name__ == "__main__":
     srv = create_server(PORT)
     print("==========================================================")
     print(f"  KIS AI 가상오피스 (Python venv): http://localhost:{PORT}")
-    print("  에이전트: 디지털 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부")
+    print("  에이전트: AI 총괄 매니저 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부")
     print("  모델 엔진: GitHub Copilot (Hermes Provider: copilot)")
+    print("  업무 기록 폴더: work_records/")
     print("==========================================================")
     try:
         srv.serve_forever()

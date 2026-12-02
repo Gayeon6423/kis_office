@@ -667,6 +667,33 @@ button.secondary {
   filter: drop-shadow(0 4px 5px rgba(15, 23, 42, 0.22));
   transition: transform 0.18s ease;
 }
+.char.is-working img {
+  animation: working-bob 1.2s ease-in-out infinite;
+}
+@keyframes working-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .char.is-working img { animation: none; }
+}
+.report-incomplete {
+  padding: 10px 12px;
+  background: #fff3e0;
+  border-left: 4px solid #c65a15;
+  color: #74340c;
+}
+.report-markdown { font-size: 12.5px; line-height: 1.65; color: #1f2937; }
+.report-markdown h1 { font-size: 16px; margin: 12px 0 6px; }
+.report-markdown h2 { font-size: 14px; margin: 16px 0 6px; padding-top: 10px; border-top: 1px solid #e2ddd2; color: #1f3a5f; }
+.report-markdown h3 { font-size: 13px; margin: 12px 0 4px; color: #1f3a5f; }
+.report-markdown p, .report-markdown ul, .report-markdown ol { margin: 4px 0 8px; }
+.report-markdown ul, .report-markdown ol { padding-left: 20px; }
+.report-markdown table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 12px; }
+.report-markdown th, .report-markdown td { border: 1px solid #d5cfc4; padding: 5px 7px; text-align: left; vertical-align: top; }
+.report-markdown th { background: #f3f1ec; }
+.report-markdown blockquote { margin: 6px 0; padding: 2px 12px; border-left: 3px solid #cfc8bb; color: #57534e; }
+.report-markdown code { background: #f3f1ec; padding: 1px 4px; border-radius: 3px; }
 .char .nametag {
   position: absolute;
   left: -46px;
@@ -1115,4 +1142,43 @@ button.secondary {
   .layout {
     grid-template-columns: 1fr;
   }
+}
+.attachment-input {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.attachment-input small {
+  color: #53627a;
+  line-height: 1.45;
+}
+
+.progress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid #d5dfe9;
+  border-left: 4px solid #94a3b8;
+  border-radius: 8px;
+  background: #f7fafc;
+  color: #24374f;
+  font-size: 13px;
+}
+
+.progress-row small {
+  grid-column: 1 / -1;
+  color: #52657a;
+}
+
+.progress-row--working {
+  border-left-color: #15965f;
+  background: #ecf8f2;
+}
+
+.progress-row--failed {
+  border-left-color: #c2402f;
+  background: #fff3f1;
 }

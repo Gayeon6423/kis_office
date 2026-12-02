@@ -1,9 +1,9 @@
 window.KANBAN = [
   {
     "id": "kis_chain_01",
-    "title": "[신규 딜] 디지털 하남 EDC 인프라 PF 딜 업무 분해 및 심사 일정(D-22~D-Day) 등록",
+    "title": "[신규 딜] AI 총괄 매니저 하남 EDC 인프라 PF 딜 업무 분해 및 심사 일정(D-22~D-Day) 등록",
     "status": "done",
-    "assignee": "digital",
+    "assignee": "project_manager",
     "result": "reports/KIS-0001_통합업무보고서.md",
     "updated_at": "2026-12-01T08:00:00Z"
   },

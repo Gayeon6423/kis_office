@@ -30,7 +30,7 @@
   <rect x="58" y="48" width="330" height="398" fill="#d9e4ec"/>
   <ellipse cx="223" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
   <rect x="78" y="64" width="142" height="26" rx="13" fill="#3b6ea5"/>
-  <text x="149" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · 디지털</text>
+  <text x="149" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · AI 총괄</text>
   <line x1="170" y1="48" x2="170" y2="88" stroke="#64748b" stroke-width="2"/>
   <path d="M154,96 C154,82 186,82 186,96 Z" fill="#5279a8"/>
   <ellipse cx="170" cy="96" rx="14" ry="3" fill="#fef08a"/>

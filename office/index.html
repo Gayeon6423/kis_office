@@ -38,12 +38,11 @@
 
         <form id="commandForm">
           <textarea id="commandInput" rows="3" placeholder="예: 하남 EDC 인프라 PF 신규 딜 접수 — 딜 카드 작성, 1차 스크리닝, 심사 일정 등록까지 진행해줘 (위에서 업무를 맡길 에이전트를 선택하세요)"></textarea>
-          <details class="finance-inputs">
-            <summary>정량 계산 입력 (선택 · 가상 데이터만)</summary>
-            <label for="financeInputsInput">숫자를 추정하지 않도록, 계산에 쓸 입력값을 JSON으로 입력하세요.</label>
-            <textarea id="financeInputsInput" rows="3" placeholder='{"rateDifferenceBps":25,"fundingAmountKrw":10000000000,"periodDays":365}'></textarea>
-            <label class="round3-option"><input id="round3Toggle" type="checkbox" /> 미해결 쟁점 Round 3 토론 요청 (설정에서 활성화 필요)</label>
-          </details>
+          <div class="attachment-input">
+            <label for="attachmentFiles"><strong>업무 참고 파일 첨부</strong> (선택, 최대 5개)</label>
+            <input id="attachmentFiles" type="file" multiple accept=".pdf,.xlsx,.csv,.html,.htm,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp,.txt,.docx" />
+            <small>PDF, XLSX, CSV, HTML, 이미지, TXT, DOCX · 파일당 3MB, 총 6MB ·</small>
+          </div>
           <div class="form-actions">
             <button type="submit" class="primary">선택 에이전트에게 업무 지시</button>
             <button type="button" id="copilotGenBtn" class="secondary" title="샘플 업무 또는 AI 심층 보고 받기">📋 샘플 업무 지시</button>
@@ -84,7 +83,7 @@
           <div id="zoneDebug" class="zone-debug" hidden></div>
         </div>
         <div class="floor-tabs">
-          <span><b>2F</b> 디지털 (총괄 매니저) · IB·PF (딜 소싱 매니저) · 종합금융본부 (투자운용 리드·허브) · 홀세일 (기관 조달·세일즈 매니저)</span>
+          <span><b>2F</b> AI 총괄 매니저 (업무 총괄·보고서 작성) · IB·PF (딜 소싱 매니저) · 종합금융본부 (투자운용 리드·허브) · 홀세일 (기관 조달·세일즈 매니저)</span>
           <span><b>1F</b> 리테일(PB) (리테일 조달 매니저) · 심사·리스크관리부 (심사·한도 매니저) · 법무지원부 (법무·컴플라이언스 매니저) · 투자·재무관리부 (사후관리·재무 매니저)</span>
         </div>
       </div>
@@ -105,10 +104,11 @@
             <button type="button" id="downloadWordBtn" class="mini-btn" disabled>📄 Word</button>
             <button type="button" id="downloadPdfBtn" class="mini-btn" disabled>🖨️ PDF</button>
             <button type="button" id="downloadHtmlBtn" class="mini-btn" disabled>🌐 HTML</button>
+            <button type="button" id="downloadMdBtn" class="mini-btn" disabled>📝 MD</button>
           </div>
         </div>
         <div id="deliverableBoard" class="deliverable-board">
-          <p class="empty">업무 지시가 완료되면 각 에이전트의 작업 산출물을 자료로 디지털이 하나로 종합한 <b>통합 업무 보고서</b>를 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>
+          <p class="empty">업무 지시가 완료되면 각 에이전트의 작업 산출물을 자료로 AI 총괄 매니저가 하나로 종합한 <b>통합 업무 보고서</b>를 이곳에서 확인하고 복사·다운로드할 수 있습니다.</p>
         </div>
       </section>
     </section>
