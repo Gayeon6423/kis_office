@@ -5,3 +5,4 @@ node_modules/
 .vscode/
 __pycache__/
 .pytest_cache/
+work_records/
