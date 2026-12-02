@@ -110,7 +110,6 @@ const els = {
   form: document.getElementById("commandForm"),
   input: document.getElementById("commandInput"),
   attachments: document.getElementById("attachmentFiles"),
-  copilotBtn: document.getElementById("copilotGenBtn"),
   aiErrors: document.getElementById("aiErrors"),
   workflowDetails: document.getElementById("workflowDetails"),
   staffCheckList: document.getElementById("staffCheckList"),
@@ -1462,7 +1461,6 @@ function setCommandUiBusy(isBusy) {
   commandBusy = isBusy;
   const submitBtn = els.form?.querySelector("button[type=submit]");
   if (submitBtn) submitBtn.disabled = isBusy;
-  if (els.copilotBtn) els.copilotBtn.disabled = isBusy;
   if (els.attachments) els.attachments.disabled = isBusy;
   if (els.reset) els.reset.disabled = isBusy;
   els.aiErrors.querySelectorAll("button").forEach((button) => { button.disabled = isBusy; });
@@ -1622,25 +1620,6 @@ els.form.addEventListener("submit", async (e) => {
     els.input.value = v;
   }
 });
-
-if (els.copilotBtn) {
-  els.copilotBtn.addEventListener("click", async () => {
-    const v = els.input.value.trim();
-    if (v) {
-      els.input.value = "";
-      if (await triggerMarketEvent(v)) {
-        if (els.attachments) els.attachments.value = "";
-      } else if (!els.input.value.trim()) {
-        els.input.value = v;
-      }
-    } else {
-      const chosenIds = getOrderedSelectedStaffIds();
-      triggerMarketEvent(window.KIS_EVENTS.nextSample(chosenIds), {
-        selectedStaffIds: chosenIds
-      });
-    }
-  });
-}
 
 els.reset.addEventListener("click", reset);
 els.pause.addEventListener("click", () => {
