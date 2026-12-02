@@ -5,10 +5,10 @@
     "review": 2
   },
   "models": {
-    "judgment": null,
-    "review": null,
-    "synthesis": null,
-    "summary": null
+    "judgment": "gpt-4.1",
+    "review": "gpt-4.1",
+    "synthesis": "gpt-4.1",
+    "summary": "gpt-4.1"
   },
   "illustrativeAssumptions": {
     "fundingAmountKrw": 10000000000,

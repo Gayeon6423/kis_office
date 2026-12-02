@@ -25,7 +25,7 @@ KIS AI 가상오피스를 Docker 컨테이너로 Render에 배포합니다. 저�
 | `GH_TOKEN` | Copilot 토큰(필수). **저장소에 커밋하지 마세요.** |
 | `KIS_APP_PASSWORD` | 설정하면 모든 화면·API에 Basic 인증을 적용합니다(`/api/health`만 예외). |
 | `KIS_ADMIN_PASSWORD` | 시스템 프롬프트 저장 시 필요한 관리자 비밀번호. 비밀번호 보호를 켰는데 이 값이 없으면 프롬프트 수정은 모두 막힙니다. |
-| `KIS_COPILOT_MODEL` | 사용할 모델. 기본 `gpt-4.1`. 계정에서 허용된 모델이어야 합니다(아래 참고). |
+| `KIS_COPILOT_MODEL` | 사용할 모델. 기본 `gpt-4.1`(`profiles/workflow_settings.json`의 `models`에도 지정). 계정에서 허용된 모델이어야 합니다(아래 참고). |
 | `KIS_AI_CONCURRENCY` | 동시에 실행하는 hermes 프로세스 수(Dockerfile 기본 2). |
 | `KIS_WORK_DIR` | 업무 기록 폴더(기본 `/data/work_records`). |
 
