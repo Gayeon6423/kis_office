@@ -81,6 +81,12 @@ async function fetchDefaultPrompt(id) {
   return DEFAULT_PROMPTS[id] || "";
 }
 
+// 사무실 화면의 이름표에 표시하는 직원 이름
+const PERSON_NAMES = {
+  project_manager: "정가연", ibpf: "김상우", comprehensive: "김의재", wholesale: "이정무",
+  retail: "최만기", risk: "김유진", legal: "이수", postmgmt: "남서현"
+};
+
 const STAFF = [
   // 2F (4명)
   { id: "project_manager",       no: "01", name: "AI 총괄 매니저",   role: "업무 총괄·보고서 작성",    affil: "AI 오피스 총괄",                                                             dept: "project_manager",       floor: 2, home: "project_manager_desk",       isLead: true },
@@ -276,8 +282,8 @@ function buildChars() {
       <div class="badge"></div>
       <img src="${avatarSrc(s.no)}" onerror="${avatarFallbackAttr(s.no)}" alt="${s.name}" draggable="false" />
       <div class="nametag" style="--dept:${DEPT_COLOR[s.dept]}">
-        <b>${s.name}</b>
-        <small>${s.role}</small>
+        <b>${PERSON_NAMES[s.id] || s.name}</b>
+        <small>${s.name}</small>
       </div>`;
     el.addEventListener("click", () => {
       selectStaffForManagement(s.id);
