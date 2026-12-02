@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateStaffReports, generateFinalReport, STAFF_ORDER, STAFF_ROSTER, agentLabel } from "./server/providers/copilotCli.js";
+import { generateStaffReports, generateFinalReport, normalizeClassification, STAFF_ORDER, STAFF_ROSTER, agentLabel } from "./server/providers/copilotCli.js";
 
 const PORT = Number(process.env.KIS_OFFICE_PORT || 8795);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +26,10 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload, null, 2));
 }
 
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
 async function readJson(req) {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -33,41 +37,26 @@ async function readJson(req) {
   return JSON.parse(raw);
 }
 
-// 통합 업무 보고서를 reports/ 폴더에 Markdown으로 저장한다.
-async function saveFinalReport(taskId, eventText, report, staffIds) {
+// 통합 업무 보고서를 HTML 문서로 reports/ 폴더에 저장한다.
+async function saveFinalReport(taskId, report, staffIds, missingIds, classification, unselectedIds) {
   await fs.mkdir(reportsDir, { recursive: true });
   const safeId = String(taskId || `KIS-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "") || `KIS-${Date.now()}`;
-  const filePath = path.join(reportsDir, `${safeId}_통합업무보고서.md`);
+  const filePath = path.join(reportsDir, `${safeId}_통합업무보고서.html`);
   const labels = STAFF_ROSTER.filter((s) => staffIds.includes(s.id)).map(agentLabel);
-  const lines = [
-    `# [${safeId}] ${report.title}`,
-    "",
-    `- **업무 지시**: ${eventText}`,
-    `- **작성 시각**: ${new Date().toISOString()}`,
-    `- **작성**: 디지털 (총괄 매니저) — ${labels.length}개 에이전트의 작업 산출물을 종합`,
-    `- **참여 에이전트**: ${labels.join(", ")}`,
-    `- **엔진**: GitHub Copilot (Hermes Provider: \`copilot\`)`,
-    "",
-    "## 요약",
-    report.executiveSummary,
-    ""
-  ];
-  report.sections.forEach((s, i) => {
-    lines.push(`## ${i + 1}. ${s.heading}`);
-    for (const p of s.paragraphs) lines.push("", p);
-    if (s.bullets.length) lines.push("", ...s.bullets.map((b) => `- ${b}`));
-    lines.push("");
-  });
-  if (report.actionItems.length) {
-    lines.push("## 후속 조치", "", "| 담당 | 내용 | 기한 |", "|---|---|---|");
-    for (const a of report.actionItems) lines.push(`| ${a.owner} | ${a.task} | ${a.due} |`);
-    lines.push("");
-  }
-  lines.push(
-    "---",
-    "> AI가 작성한 초안이며, 외부 발송이나 사내 시스템(BPM, WINK 등) 등록 전 반드시 대표/승인권자의 최종 승인과 법무지원부 검수가 필요합니다."
-  );
-  await fs.writeFile(filePath, lines.join("\n"), "utf8");
+  const missing = STAFF_ROSTER.filter((s) => missingIds.includes(s.id)).map((s) => s.name);
+  const unselected = STAFF_ROSTER.filter((s) => unselectedIds.includes(s.id)).map((s) => s.name);
+  const sections = report.sections.map((section, index) =>
+    `<section><h2>${index + 1}. ${escapeHtml(section.heading)}</h2>${section.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}${section.bullets.length ? `<ul>${section.bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}</section>`
+  ).join("");
+  const actions = report.actionItems.map((item) => `<tr><td>${escapeHtml(item.owner)}</td><td>${escapeHtml(item.task)}</td><td>${escapeHtml(item.due)}</td></tr>`).join("");
+  const calculations = report.calculations?.length
+    ? `<h2>검증 계산</h2><table><thead><tr><th>항목</th><th>값</th><th>계산식</th><th>가정</th></tr></thead><tbody>${report.calculations.map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${escapeHtml(item.value)}</td><td>${escapeHtml(item.formula)}</td><td>${escapeHtml(item.assumptions)}</td></tr>`).join("")}</tbody></table>`
+    : "";
+  const alternatives = report.alternatives?.length
+    ? `<h2>대안 비교 (허브 합성)</h2><p>추천: ${escapeHtml(report.recommended)} — ${escapeHtml(report.recommendationReason)}. 재검토 조건: ${escapeHtml(report.wrongIf)}</p>${report.alternatives.map((item) => `<section><h3>${escapeHtml(item.name)}${item.name === report.recommended ? " · 추천" : ""}</h3><p>${escapeHtml(item.core)}</p><p>부서 입장: ${escapeHtml(item.departmentPositions.map((entry) => `${entry.department}: ${entry.position}`).join(" · "))}</p><ul>${item.numbers.map((number) => `<li>${escapeHtml(`${number.item}: ${number.value} (${number.formula})`)}</li>`).join("")}${item.risks.map((value) => `<li>잔여 위험: ${escapeHtml(value)}</li>`).join("")}${item.mitigations.map((value) => `<li>완화: ${escapeHtml(value)}</li>`).join("")}${item.actions.map((action) => `<li>실행: ${escapeHtml(`${action.owner} · ${action.task} · ${action.due}`)}</li>`).join("")}</ul></section>`).join("")}`
+    : "";
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escapeHtml(safeId)} 통합 업무 보고서</title><style>body{font:15px/1.65 system-ui,sans-serif;max-width:980px;margin:40px auto;padding:0 24px;color:#17233b}h1,h2{color:#173b67}section{border-top:1px solid #dce3ec;padding:12px 0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left}.meta{color:#53627a}</style></head><body><h1>[${escapeHtml(safeId)}] ${escapeHtml(report.title)}</h1><p class="meta">작성: ${escapeHtml(new Date().toISOString())} · 참여: ${escapeHtml(labels.join(", "))}</p><p><b>미응답:</b> ${escapeHtml(missing.join(", ") || "없음")}</p><p><b>필요하지만 미선택:</b> ${escapeHtml(unselected.join(", ") || "없음")}</p>${classification ? `<p><b>유형 / 대표 결정 질문:</b> ${escapeHtml(classification.label)} · ${escapeHtml(classification.decisionQuestion)}</p>` : ""}<h2>요약</h2><p>${escapeHtml(report.executiveSummary).replace(/\n/g, "<br>")}</p>${calculations}${alternatives}${sections}<h2>후속 조치</h2><table><thead><tr><th>담당</th><th>내용</th><th>기한</th></tr></thead><tbody>${actions}</tbody></table><p class="meta">AI 초안: 대표 승인과 법무 검수 전 외부 발송·사내 등록 금지.</p></body></html>`;
+  await fs.writeFile(filePath, html, "utf8");
   return filePath;
 }
 
@@ -132,13 +121,29 @@ export async function handleRequest(req, res) {
       const brief = await generateStaffReports({
         eventText,
         staffIds: body.staffIds,
+        financialInputs: body.financialInputs,
+        round3: Boolean(body.round3),
         useHermes: Boolean(body.useHermes)
       });
       sendJson(res, 200, {
         taskId: body.taskId || "KIS-LIVE",
         eventText,
         source: brief.source,
-        staffReports: brief.staffReports
+        staffReports: brief.staffReports,
+        errors: brief.errors,
+        discussion: brief.discussion || [],
+        round3: brief.round3 || [],
+        synthesis: brief.synthesis || null,
+        calculations: brief.calculations || [],
+        guardrailFlags: brief.guardrailFlags || [],
+        ...(brief.classification ? {
+          classification: brief.classification,
+          workflowStages: brief.workflowStages,
+          plannedStaffIds: brief.plannedStaffIds,
+          excludedStaffIds: brief.excludedStaffIds,
+          unselectedStaffIds: brief.unselectedStaffIds,
+          limitExcludedStaffIds: brief.limitExcludedStaffIds || []
+        } : {})
       });
       return;
     }
@@ -150,19 +155,37 @@ export async function handleRequest(req, res) {
         sendJson(res, 400, { error: "input_required", message: "업무 지시와 에이전트 산출물(staffReports)이 필요합니다." });
         return;
       }
+      const staffIds = STAFF_ORDER.filter((id) => body.staffReports[id]);
+      const missingIds = Array.isArray(body.missingStaffIds) ? STAFF_ORDER.filter((id) => body.missingStaffIds.includes(id) && !staffIds.includes(id)) : [];
+      const unselectedIds = Array.isArray(body.unselectedStaffIds) ? STAFF_ORDER.filter((id) => body.unselectedStaffIds.includes(id) && !staffIds.includes(id) && !missingIds.includes(id)) : [];
+      const classification = body.classification == null ? null : normalizeClassification(body.classification);
+      if (body.classification != null && !classification) {
+        sendJson(res, 400, { error: "invalid_classification", message: "분류 결과가 올바르지 않습니다." });
+        return;
+      }
       const result = await generateFinalReport({
         eventText,
         staffReports: body.staffReports,
+        missingIds,
+        unselectedIds,
+        classification,
+        discussion: Array.isArray(body.discussion) ? body.discussion : [],
+        round3: Array.isArray(body.round3) ? body.round3 : [],
+        synthesis: body.synthesis || null,
+        calculations: Array.isArray(body.calculations) ? body.calculations : [],
+        guardrailFlags: Array.isArray(body.guardrailFlags) ? body.guardrailFlags : [],
         useHermes: Boolean(body.useHermes)
       });
-      const staffIds = STAFF_ORDER.filter((id) => body.staffReports[id]);
-      const reportPath = result.report ? await saveFinalReport(body.taskId, eventText, result.report, staffIds) : null;
+      const reportPath = result.report ? await saveFinalReport(body.taskId, result.report, staffIds, missingIds, classification, unselectedIds) : null;
       sendJson(res, 200, {
         taskId: body.taskId || "KIS-LIVE",
         eventText,
         source: result.source,
         report: result.report,
-        reportPath
+        reportPath,
+        errors: result.errors,
+        discussion: result.report?.discussion || [],
+        synthesis: result.report?.alternatives || []
       });
       return;
     }

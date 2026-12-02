@@ -38,11 +38,19 @@
 
         <form id="commandForm">
           <textarea id="commandInput" rows="3" placeholder="예: 하남 EDC 인프라 PF 신규 딜 접수 — 딜 카드 작성, 1차 스크리닝, 심사 일정 등록까지 진행해줘 (위에서 업무를 맡길 에이전트를 선택하세요)"></textarea>
+          <details class="finance-inputs">
+            <summary>정량 계산 입력 (선택 · 가상 데이터만)</summary>
+            <label for="financeInputsInput">숫자를 추정하지 않도록, 계산에 쓸 입력값을 JSON으로 입력하세요.</label>
+            <textarea id="financeInputsInput" rows="3" placeholder='{"rateDifferenceBps":25,"fundingAmountKrw":10000000000,"periodDays":365}'></textarea>
+            <label class="round3-option"><input id="round3Toggle" type="checkbox" /> 미해결 쟁점 Round 3 토론 요청 (설정에서 활성화 필요)</label>
+          </details>
           <div class="form-actions">
             <button type="submit" class="primary">선택 에이전트에게 업무 지시</button>
             <button type="button" id="copilotGenBtn" class="secondary" title="샘플 업무 또는 AI 심층 보고 받기">📋 샘플 업무 지시</button>
           </div>
         </form>
+        <div id="aiErrors" class="ai-errors" aria-live="polite"></div>
+        <div id="workflowDetails" class="workflow-details" aria-live="polite" hidden></div>
       </section>
 
       <section class="card grow">

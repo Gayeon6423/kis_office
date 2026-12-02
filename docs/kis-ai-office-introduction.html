@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KIS AI 증권 오피스 | 서비스 소개</title>
+  <style>
+    :root { color-scheme: light; --ink: #172a3d; --muted: #607387; --blue: #1167a9; --navy: #102c48; --line: #dce5ed; --light: #f3f7fa; --teal: #168d8a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e8eef3; color: var(--ink); font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; font-size: 10.4pt; line-height: 1.65; word-break: keep-all; }
+    .page { width: 210mm; min-height: 297mm; margin: 16px auto; padding: 18mm 19mm 15mm; background: white; box-shadow: 0 8px 36px #19344a18; display: flex; flex-direction: column; }
+    .topline, .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #75899c; font-size: 8pt; font-weight: 700; letter-spacing: .08em; }
+    .topline { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+    .brand { color: var(--blue); }
+    .eyebrow { margin: 22px 0 3px; color: var(--blue); font-size: 9pt; font-weight: 800; letter-spacing: .14em; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 32pt; line-height: 1.22; letter-spacing: -.055em; }
+    h1 span { color: var(--blue); }
+    h2 { font-size: 23pt; line-height: 1.3; letter-spacing: -.05em; }
+    h3 { font-size: 11pt; line-height: 1.4; }
+    .lead { color: #4a6074; font-size: 11.5pt; line-height: 1.8; margin-top: 12px; }
+    .hero { display: grid; grid-template-columns: 1.12fr .88fr; align-items: center; gap: 18px; margin: 22px 0 18px; }
+    .hero-copy { padding: 18px 0; }
+    .hero-visual { position: relative; overflow: hidden; border-radius: 16px; background: #f2eee8; border: 1px solid #e6e2dc; }
+    .hero-visual img { display: block; width: 100%; }
+    .hero-label { position: absolute; left: 10px; bottom: 10px; padding: 4px 9px; border-radius: 5px; background: #102c48e8; color: white; font-size: 7.5pt; }
+    .section-title { margin: 18px 0 9px; font-size: 13pt; letter-spacing: -.03em; }
+    .subtle { color: var(--muted); font-size: 9pt; }
+    .grid { display: grid; gap: 10px; }
+    .grid.three { grid-template-columns: repeat(3, 1fr); }
+    .grid.two { grid-template-columns: repeat(2, 1fr); }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; background: #fff; }
+    .card p { margin-top: 5px; color: #52677b; font-size: 9pt; line-height: 1.65; }
+    .number { display: inline-block; margin-bottom: 5px; color: var(--teal); font-size: 9pt; font-weight: 800; letter-spacing: .08em; }
+    .callout { margin-top: 13px; padding: 11px 14px; border-left: 3px solid var(--teal); border-radius: 0 8px 8px 0; background: #edf8f7; color: #345d60; font-size: 9pt; }
+    .intro { margin-top: 8px; color: var(--muted); font-size: 10pt; }
+    .staff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin-top: 12px; }
+    .staff { display: grid; grid-template-columns: 38px 1fr; gap: 9px; align-items: center; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; }
+    .staff img { width: 38px; height: 38px; object-fit: contain; background: var(--light); border-radius: 7px; }
+    .staff b { display: block; font-size: 9.5pt; line-height: 1.25; }
+    .staff small { display: block; color: var(--muted); font-size: 8pt; line-height: 1.35; margin-top: 2px; }
+    .feature { padding: 11px 12px; background: var(--light); border-radius: 9px; }
+    .feature h3 { color: #234a6d; }
+    .feature p { color: #52677b; margin-top: 4px; font-size: 9pt; line-height: 1.6; }
+    .scenario { margin-top: 14px; padding: 14px 16px; border-radius: 10px; background: var(--navy); color: #fff; }
+    .scenario small { color: #9ac8e9; font-size: 8pt; font-weight: 800; letter-spacing: .12em; }
+    .scenario p { margin-top: 5px; font-size: 11pt; font-weight: 700; line-height: 1.65; }
+    .steps { display: grid; gap: 0; margin-top: 14px; }
+    .step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #edf1f4; }
+    .step:last-child { border-bottom: 0; }
+    .step-num { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #e8f3fa; color: var(--blue); font-size: 9pt; font-weight: 800; }
+    .step p { margin-top: 3px; color: #566a7d; font-size: 9pt; line-height: 1.6; }
+    .flow { display: grid; grid-template-columns: 1fr 24px 1fr 24px 1fr; align-items: center; gap: 5px; margin: 16px 0; }
+    .flow-box { min-height: 100px; padding: 12px; border: 1px solid #cfe0eb; border-radius: 10px; background: #f6fafc; }
+    .flow-box b { display: block; color: var(--navy); font-size: 10pt; }
+    .flow-box span { display: block; margin-top: 5px; color: #607387; font-size: 8.5pt; line-height: 1.55; }
+    .arrow { color: #77a6c3; font-size: 18pt; text-align: center; }
+    .stack { display: grid; grid-template-columns: 110px 1fr; gap: 7px 14px; font-size: 9pt; }
+    .stack dt { color: #1d608e; font-weight: 800; }
+    .stack dd { margin: 0; color: #53687c; }
+    code { color: #17557f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; overflow-wrap: anywhere; }
+    .launch { margin-top: 13px; padding: 11px 14px; background: #f1f5f8; border-radius: 9px; font-size: 9pt; }
+    .launch strong { display: block; margin-bottom: 3px; }
+    @media screen and (max-width: 800px) {
+      .page { width: auto; min-height: 0; margin: 0 0 8px; padding: 24px; }
+      .hero, .grid.three, .grid.two, .staff-grid { grid-template-columns: 1fr; }
+      .hero-visual { max-width: 500px; }
+      .flow { grid-template-columns: 1fr; }
+      .arrow { transform: rotate(90deg); }
+      .flow-box { min-height: 0; }
+      .footer { margin-top: 28px; }
+    }
+    @page { size: A4; margin: 0; }
+    @media print {
+      body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .page { width: 210mm; height: 297mm; min-height: 0; margin: 0; box-shadow: none; break-after: page; }
+      .page:last-child { break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <article class="page">
+      <header class="topline"><span class="brand">KIS · AI VIRTUAL OFFICE</span><span>INTRODUCTION</span></header>
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">01 / OVERVIEW</p>
+          <h1>증권 업무를 위한<br><span>AI 협업 오피스</span></h1>
+          <p class="lead">하나의 업무 지시에서 여러 부서의 관점과 통합 보고서까지. KIS AI 증권 오피스는 종합금융 업무의 의사결정을 돕는 가상 협업 공간입니다.</p>
+        </div>
+        <div class="hero-visual">
+          <img src="../office/characters/backgrounds/kis_2floor_office.svg" alt="KIS AI 증권 오피스의 2층 가상 사무실 배경">
+          <span class="hero-label">KIS AI OFFICE · 2F</span>
+        </div>
+      </div>
+      <h2 class="section-title">01. 개요</h2>
+      <p>디지털 총괄 매니저를 중심으로 8개 AI 에이전트가 각자의 역할과 판단 기준을 바탕으로 업무를 검토합니다. 사용자는 지시를 입력하고 참여 부서를 선택하며, 시스템은 업무 유형에 맞는 워크플로를 거쳐 의견을 정리합니다.</p>
+      <div class="grid three" style="margin-top: 15px">
+        <div class="card"><span class="number">01 / ASSIGN</span><h3>역할별 업무 분담</h3><p>딜 소싱, 운용, 조달, 심사, 법무, 사후관리 등 각 부서의 관점을 반영합니다.</p></div>
+        <div class="card"><span class="number">02 / REVIEW</span><h3>판단과 상호 검토</h3><p>독립 판단과 다른 부서 의견에 대한 검토를 기록해 쟁점과 이견을 살펴봅니다.</p></div>
+        <div class="card"><span class="number">03 / REPORT</span><h3>통합 의사결정 초안</h3><p>대안과 위험, 가정, 담당별 후속 조치를 한 보고서에서 확인합니다.</p></div>
+      </div>
+      <div class="callout"><strong>의사결정 지원 도구입니다.</strong> AI 결과는 검토가 필요한 초안이며, 실제 업무 수행이나 승인 완료를 의미하지 않습니다. 외부 발송과 사내 시스템 등록 전에는 담당자 검토와 대표 승인이 필요합니다.</div>
+      <footer class="footer"><span>KIS AI OFFICE · SERVICE GUIDE</span><span>01 / 04</span></footer>
+    </article>
+
+    <article class="page">
+      <header class="topline"><span class="brand">KIS · AI VIRTUAL OFFICE</span><span>FEATURES</span></header>
+      <p class="eyebrow">02 / FEATURES</p>
+      <h2>역할이 있는 8명의 AI 팀</h2>
+      <p class="intro">두 개 층에 배치된 에이전트가 각자의 역할 정의서와 판단 기준에 따라 참여합니다.</p>
+      <div class="staff-grid">
+        <div class="staff"><img src="../office/characters/singles_cut/staff_01.png" alt=""><div><b>디지털 · 총괄 매니저</b><small>지시 분류, 결정 질문, 통합 보고</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_02.png" alt=""><div><b>IB·PF · 딜 소싱</b><small>딜 카드, 구조 설계, 심사 자료</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_03.png" alt=""><div><b>종합금융본부 · 투자운용</b><small>투자 검토, 운용 전략, 대안 합성</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_04.png" alt=""><div><b>홀세일 · 기관 세일즈</b><small>시장 정보, 기관 수요, 셀다운</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_05.png" alt=""><div><b>리테일(PB) · 리테일 조달</b><small>금리 비교, 상품 믹스, 고객 안내</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_06.png" alt=""><div><b>심사·리스크관리부</b><small>심사 쟁점, 한도, 유동성 검토</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_07.png" alt=""><div><b>법무지원부</b><small>계약 쟁점, 설명의무, 이해상충</small></div></div>
+        <div class="staff"><img src="../office/characters/singles_cut/staff_08.png" alt=""><div><b>투자·재무관리부</b><small>집행 일정, 사후 모니터링, 재무</small></div></div>
+      </div>
+      <h2 class="section-title">02. 기능 소개</h2>
+      <div class="grid two">
+        <div class="feature"><h3>업무 지시와 워크플로</h3><p>자연어 지시와 담당 부서를 선택하면 디지털이 유형과 결정 질문을 정하고 관련 부서를 단계별로 호출합니다.</p></div>
+        <div class="feature"><h3>독립 판단과 상호 검토</h3><p>Round 1에서 부서별 판단을 받고, Round 2에서 서로의 의견을 검토합니다. 선택적 Round 3은 별도 설정이 필요합니다.</p></div>
+        <div class="feature"><h3>진행 상황과 역할 관리</h3><p>오피스 화면과 활동 로그에서 진행 상황을 확인하고, 에이전트의 시스템 프롬프트를 편집하거나 기본값으로 복원합니다.</p></div>
+        <div class="feature"><h3>보고서 확인과 내보내기</h3><p>통합 보고서와 토론 기록을 확인하고 내용을 복사하거나 Word·HTML로 저장할 수 있습니다. PDF는 인쇄 기능을 이용합니다.</p></div>
+      </div>
+      <div class="callout">정량 계산 입력은 선택 사항입니다. 조달·금리 유형에서 입력이 부족해 설정된 예시 가정을 사용한 계산은 <strong>예시</strong>로 표시되므로 실제 수치와 구분해 확인해야 합니다.</div>
+      <footer class="footer"><span>KIS AI OFFICE · SERVICE GUIDE</span><span>02 / 04</span></footer>
+    </article>
+
+    <article class="page">
+      <header class="topline"><span class="brand">KIS · AI VIRTUAL OFFICE</span><span>SCENARIO</span></header>
+      <p class="eyebrow">03 / SCENARIO</p>
+      <h2>한 건의 지시가<br>보고서가 되기까지</h2>
+      <p class="intro">아래는 신규 딜 검토를 가정한 예시입니다. 실제 분석과 검토 결과는 입력 자료와 응답에 따라 달라집니다.</p>
+      <div class="scenario"><small>EXAMPLE · NEW DEAL</small><p>“가상의 인프라 PF 딜에 대해 구조, 심사 쟁점과 계약 검토가 필요한 사항을 정리해줘.”</p></div>
+      <div class="steps">
+        <div class="step"><span class="step-num">01</span><div><h3>지시 입력과 참여 부서 선택</h3><p>업무 지시를 입력하고 참여를 허용할 에이전트를 선택합니다. 필요한 경우 정량 계산에 사용할 가상 입력값도 함께 제공합니다.</p></div></div>
+        <div class="step"><span class="step-num">02</span><div><h3>디지털의 분류와 질문 정의</h3><p>디지털이 업무 유형과 대표의 결정 질문을 정의합니다. 신규 딜에 해당하면 관련 부서가 설정된 순서에 따라 호출됩니다.</p></div></div>
+        <div class="step"><span class="step-num">03</span><div><h3>부서별 판단과 상호 검토</h3><p>IB·PF, 심사·리스크, 종합금융, 법무, 투자·재무관리의 순서로 선택된 부서가 의견을 냅니다. 이후 응답한 부서가 다른 의견을 검토합니다.</p></div></div>
+        <div class="step"><span class="step-num">04</span><div><h3>대안 합성과 통합 보고</h3><p>종합금융본부가 대안을 합성하고 디지털이 이를 바탕으로 통합 보고서 초안을 작성합니다. 화면에서 쟁점, 가정, 토론 기록과 후속 조치를 살펴봅니다.</p></div></div>
+        <div class="step"><span class="step-num">05</span><div><h3>사람의 검토와 활용</h3><p>근거 자료와 미응답 부서를 확인하고 필요한 내용을 보완합니다. 검토가 끝난 초안은 복사하거나 파일로 내보낼 수 있습니다.</p></div></div>
+      </div>
+      <div class="callout"><strong>응답 실패 시:</strong> 오류와 미응답 부서를 표시하고 재시도할 수 있습니다. 종합금융본부의 대안 합성이 없으면 통합 보고서는 작성되지 않습니다.</div>
+      <footer class="footer"><span>KIS AI OFFICE · SERVICE GUIDE</span><span>03 / 04</span></footer>
+    </article>
+
+    <article class="page">
+      <header class="topline"><span class="brand">KIS · AI VIRTUAL OFFICE</span><span>ARCHITECTURE</span></header>
+      <p class="eyebrow">04 / ARCHITECTURE</p>
+      <h2>화면부터 AI 응답까지</h2>
+      <p class="intro">웹 대시보드와 로컬 서버, 에이전트 역할 정의, Hermes·GitHub Copilot이 연결되는 구조입니다.</p>
+      <div class="flow" role="img" aria-label="사용자 웹 대시보드에서 로컬 서버로 요청을 보내고, 서버가 Hermes 프로필과 Copilot을 호출한 뒤 결과를 반환하는 구조">
+        <div class="flow-box"><b>사용자 · 웹 대시보드</b><span>업무 지시 / 부서 선택<br>진행 화면 / 보고서 확인</span></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="flow-box"><b>로컬 애플리케이션 서버</b><span>API / 워크플로 / 계산<br>응답 검증 / 보고서 저장</span></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="flow-box"><b>Hermes + Copilot</b><span>에이전트별 프로필<br>판단 / 검토 / 합성</span></div>
+      </div>
+      <h2 class="section-title">04. 시스템 구조</h2>
+      <dl class="stack">
+        <dt>화면</dt><dd><code>office/index.html</code>과 <code>office/src/</code>에서 업무 지시, 에이전트 현황, 로그와 보고서를 제공합니다.</dd>
+        <dt>서버 및 API</dt><dd><code>server.js</code> 또는 <code>run_office.py</code>가 요청을 처리하고, 직원 의견 및 통합 보고서 생성 API를 제공합니다.</dd>
+        <dt>역할과 흐름</dt><dd><code>profiles/&lt;id&gt;/SOUL.md</code>에 기본 역할을, <code>profiles/staff_prompts.json</code>에 편집된 프롬프트를 저장합니다. 업무별 호출 단계는 <code>profiles/workflows.json</code>에서 정의합니다.</dd>
+        <dt>AI 및 계산</dt><dd>Hermes 프로필을 통해 Copilot을 호출합니다. 정량 입력은 별도 계산 로직에서 처리하며, 검토와 합성에 계산 결과를 전달합니다.</dd>
+        <dt>결과물</dt><dd>대시보드에서 통합 보고서를 확인하고 내보냅니다. 생성된 보고서는 서버의 <code>reports/</code>에도 저장됩니다.</dd>
+      </dl>
+      <div class="launch"><strong>로컬 실행</strong><code>npm start</code> 또는 <code>python run_office.py</code> → <code>http://localhost:8795</code><br><span class="subtle">AI 호출에는 Hermes 프로필과 GitHub Copilot 연결이 필요합니다. 상세 설정은 프로젝트 README를 확인하세요.</span></div>
+      <div class="callout"><strong>안전한 사용:</strong> 고객정보는 비식별화하고 민감한 자료의 입력 및 로그 보관에 유의하세요. 생성된 의견과 수치, 승인 여부는 사람이 별도로 확인해야 합니다.</div>
+      <footer class="footer"><span>KIS AI OFFICE · SERVICE GUIDE</span><span>04 / 04</span></footer>
+    </article>
+  </main>
+</body>
+</html>

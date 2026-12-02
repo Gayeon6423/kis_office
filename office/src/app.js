@@ -109,7 +109,11 @@ const els = {
   zoneDebug: document.getElementById("zoneDebug"),
   form: document.getElementById("commandForm"),
   input: document.getElementById("commandInput"),
+  financeInputs: document.getElementById("financeInputsInput"),
+  round3Toggle: document.getElementById("round3Toggle"),
   copilotBtn: document.getElementById("copilotGenBtn"),
+  aiErrors: document.getElementById("aiErrors"),
+  workflowDetails: document.getElementById("workflowDetails"),
   staffCheckList: document.getElementById("staffCheckList"),
   selectedAssigneeCount: document.getElementById("selectedAssigneeCount"),
   selectAllStaffBtn: document.getElementById("selectAllStaffBtn"),
@@ -457,6 +461,16 @@ function escapeHtml(str) {
   }[c]));
 }
 
+function buildVerifiedReportMarkup(report) {
+  const calculations = (report.calculations || []).length
+    ? `<section><h4>검증 계산</h4><table class="deliverable-table"><thead><tr><th>항목</th><th>값</th><th>계산식</th><th>가정</th></tr></thead><tbody>${report.calculations.map((item) => `<tr><td>${escapeHtml(item.label)}</td><td>${escapeHtml(item.value)}</td><td>${escapeHtml(item.formula)}</td><td>${escapeHtml(item.assumptions)}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
+  const alternatives = (report.alternatives || []).length
+    ? `<section><h4>대안 비교 · 종합금융본부 허브 합성</h4><p><b>추천:</b> ${escapeHtml(report.recommended)} — ${escapeHtml(report.recommendationReason)} <b>재검토 조건:</b> ${escapeHtml(report.wrongIf)}</p>${report.alternatives.map((item) => `<article><b>${escapeHtml(item.name)}${item.name === report.recommended ? " · 추천" : ""}</b><p>${escapeHtml(item.core)}</p><p><b>부서 입장:</b> ${escapeHtml(item.departmentPositions.map((entry) => `${entry.department}: ${entry.position}`).join(" · "))}</p><ul>${item.numbers.map((number) => `<li>${escapeHtml(`${number.item}: ${number.value} (${number.formula})`)}</li>`).join("")}${item.risks.map((value) => `<li>잔여 위험: ${escapeHtml(value)}</li>`).join("")}${item.mitigations.map((value) => `<li>완화: ${escapeHtml(value)}</li>`).join("")}${item.actions.map((action) => `<li>실행: ${escapeHtml(`${action.owner} · ${action.task} · ${action.due}`)}</li>`).join("")}</ul></article>`).join("")}</section>`
+    : "";
+  return `${calculations}${alternatives}`;
+}
+
 // 에이전트 산출물은 '근거 자료(sources)'로만 보관하고, 사용자에게 보이는 결과물은 하나의 통합 보고서(report)다.
 function buildDeliverableFromTask(task) {
   const order =
@@ -474,18 +488,19 @@ function buildDeliverableFromTask(task) {
     instruction: task.instruction,
     sources,
     participantLabels: sources.map((r) => agentName(byId[r.staffId] || { name: r.staffId, role: "" })),
+    missingStaffIds: task.missingStaffIds || [],
+    unselectedStaffIds: task.unselectedStaffIds || [],
+    classification: task.classification,
+    discussion: task.discussion || [],
+    round3: task.round3 || [],
+    synthesis: task.synthesis || null,
+    calculations: task.calculations || [],
+    guardrailFlags: task.guardrailFlags || [],
     report: null,
-    reportSource: task.finalReportPromise ? "pending" : "fallback",
+    reportSource: "pending",
     generatedAt: new Date()
   };
-  if (!task.finalReportPromise) deliverable.report = composeLocalReport(deliverable);
   return deliverable;
-}
-
-// Copilot 통합 보고서를 받지 못했을 때, 에이전트 산출물을 주제별로 재구성해 하나의 보고서로 만든다.
-function composeLocalReport(d) {
-  const reports = Object.fromEntries(d.sources.map((r) => [r.staffId, r]));
-  return window.KIS_EVENTS.composeFinalReport({ title: d.title, reports });
 }
 
 function getSelectedDeliverable() {
@@ -495,9 +510,8 @@ function getSelectedDeliverable() {
 
 function deliverableNotice(d) {
   const n = d.sources.length;
-  return d.reportSource === "ai"
-    ? `※ GitHub Copilot(디지털)이 ${n}개 에이전트의 작업 산출물을 종합해 작성한 초안입니다. 대표 승인 전에는 외부 발송이나 사내 시스템(BPM, WINK 등) 등록을 하지 않으며, 법무지원부 검수가 필요합니다.`
-    : `※ AI 응답을 받지 못해 ${n}개 에이전트의 작업 산출물을 주제별로 재구성한 템플릿 초안입니다. 대표 승인 전에는 외부 발송이나 사내 시스템 등록을 하지 않습니다.`;
+  const missing = d.missingStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ");
+  return `※ GitHub Copilot(디지털)이 ${n}개 에이전트의 산출물을 종합한 초안입니다. 미응답: ${missing || "없음"}. 대표 승인 전 외부 발송이나 사내 시스템 등록을 하지 않으며 법무지원부 검수가 필요합니다.`;
 }
 
 function buildDeliverablePlainText(d) {
@@ -505,9 +519,12 @@ function buildDeliverablePlainText(d) {
   const lines = [
     `[${d.id}] ${r.title}`,
     "",
-    `업무 지시: ${d.instruction}`,
     `작성: 디지털 (총괄 매니저) · ${d.generatedAt.toLocaleString("ko-KR")}`,
     `참여 에이전트: ${d.participantLabels.join(", ")}`,
+    `미응답: ${d.missingStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음"}`,
+    `필요하지만 미선택: ${d.unselectedStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음"}`,
+    `업무 유형: ${d.classification.label}`,
+    `대표 결정 질문: ${d.classification.decisionQuestion}`,
     "",
     "[요약]",
     r.executiveSummary,
@@ -522,6 +539,16 @@ function buildDeliverablePlainText(d) {
   if (r.actionItems.length) {
     lines.push("[후속 조치]");
     r.actionItems.forEach((a) => lines.push(`- ${a.owner}: ${a.task}${a.due ? ` (기한: ${a.due})` : ""}`));
+    lines.push("");
+  }
+  (r.calculations || []).forEach((item) => lines.push(`[${item.label}] ${item.value} · ${item.formula} · ${item.assumptions}`));
+  if (r.recommended) lines.push(`허브 추천: ${r.recommended} · ${r.recommendationReason} · 재검토 조건: ${r.wrongIf}`);
+  if (Array.isArray(r.discussion) && r.discussion.length) {
+    lines.push("[토론 기록]");
+    for (const entry of r.discussion) {
+      lines.push(`- ${DEPT_LABEL[entry.agent] || entry.agent}: ${entry.round1?.position || "Round 1 미응답"} → ${entry.round2?.revised_position || "Round 2 미응답"}`);
+      for (const item of entry.round2?.rebuttals || []) lines.push(`  - ${item.target} 반박: ${item.point} (${item.reason})`);
+    }
     lines.push("");
   }
   lines.push(deliverableNotice(d));
@@ -543,14 +570,21 @@ function buildDeliverableBodyMarkup(d) {
         .join("")}
     </table>`
     : "";
+  const discussion = Array.isArray(r.discussion) && r.discussion.length
+    ? `<details><summary>토론 기록 (Round 1·2${r.round3?.length ? "·3" : ""})</summary>${r.discussion.map((entry) => `<article><b>${escapeHtml(DEPT_LABEL[entry.agent] || entry.agent)}</b><p>독립 판단: ${escapeHtml(entry.round1?.position || "미응답")}</p><p>검토 후: ${escapeHtml(entry.round2?.revised_position || "미응답")}</p><ul>${(entry.round2?.rebuttals || []).map((item) => `<li>${escapeHtml(item.target)} 반박: ${escapeHtml(item.point)} — ${escapeHtml(item.reason)}</li>`).join("")}</ul><ul>${(entry.round2?.answers || []).map((item) => `<li>${escapeHtml(item.from)} 요청 답변: ${escapeHtml(item.answer)}</li>`).join("")}</ul></article>`).join("")}${(r.round3 || []).map((item) => `<p><b>Round 3 · ${escapeHtml(DEPT_LABEL[item.agent] || item.agent)}:</b> ${escapeHtml(item.final_position)} — ${escapeHtml(item.resolution)}</p>`).join("")}</details>`
+    : "";
   return `
     <h1>[${escapeHtml(d.id)}] ${escapeHtml(r.title)}</h1>
-    <p><b>업무 지시:</b> ${escapeHtml(d.instruction)}</p>
     <p><b>작성:</b> 디지털 (총괄 매니저) · ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</p>
     <p><b>참여 에이전트:</b> ${escapeHtml(d.participantLabels.join(", "))}</p>
+    <p><b>미응답:</b> ${escapeHtml(d.missingStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음")}</p>
+    <p><b>필요하지만 미선택:</b> ${escapeHtml(d.unselectedStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음")}</p>
+    <p><b>업무 유형:</b> ${escapeHtml(d.classification.label)}</p>
+    <p><b>대표 결정 질문:</b> ${escapeHtml(d.classification.decisionQuestion)}</p>
     <hr />
     <h2>요약</h2>
-    <p style="background:#f1f5f9;padding:10px 12px;">${escapeHtml(r.executiveSummary)}</p>
+    <p style="background:#f1f5f9;padding:10px 12px;">${escapeHtml(r.executiveSummary).replace(/\r?\n/g, "<br>")}</p>
+    ${buildVerifiedReportMarkup(r)}
     ${r.sections
       .map(
         (s, i) => `
@@ -560,6 +594,7 @@ function buildDeliverableBodyMarkup(d) {
       )
       .join("")}
     ${actionTable}
+    ${discussion}
     <hr />
     <p style="color:#64748b;font-size:12px;">${escapeHtml(deliverableNotice(d))}</p>
   `;
@@ -605,6 +640,8 @@ function renderDeliverableBoard() {
       ? "대기 중"
       : deliverables.some((x) => x.reportSource === "pending")
       ? "통합 보고서 작성 중..."
+      : deliverables.some((x) => x.reportSource === "error")
+      ? `생성 실패 ${deliverables.filter((x) => x.reportSource === "error").length}건`
       : `완료 ${deliverables.length}건`;
   }
   if (els.deliverableSelect) {
@@ -624,7 +661,9 @@ function renderDeliverableBoard() {
     return;
   }
   if (!d.report) {
-    els.deliverableBoard.innerHTML = `<p class="empty deliverable-pending">📝 디지털 (총괄 매니저)이 ${d.sources.length}개 에이전트의 작업 산출물을 종합해 <b>통합 업무 보고서</b>를 작성하고 있습니다. 잠시만 기다려 주세요...</p>`;
+    els.deliverableBoard.innerHTML = d.reportSource === "error"
+      ? `<p class="empty">통합 보고서 생성에 실패했습니다. 업무 지시 아래의 오류와 재시도 버튼을 확인하세요.</p>`
+      : `<p class="empty deliverable-pending">📝 디지털이 ${d.sources.length}개 에이전트의 산출물을 종합하고 있습니다.</p>`;
     return;
   }
 
@@ -641,15 +680,21 @@ function renderDeliverableBoard() {
         </table>
       </section>`
     : "";
+  const discussion = Array.isArray(r.discussion) && r.discussion.length
+    ? `<details class="deliverable-doc__section"><summary><h4 style="display:inline">토론 기록 (Round 1·2${r.round3?.length ? "·3" : ""})</h4></summary>${r.discussion.map((entry) => `<article><b>${escapeHtml(DEPT_LABEL[entry.agent] || entry.agent)}</b><p>독립 판단: ${escapeHtml(entry.round1?.position || "미응답")}</p><p>검토 후: ${escapeHtml(entry.round2?.revised_position || "미응답")}</p><ul>${(entry.round2?.rebuttals || []).map((item) => `<li>${escapeHtml(item.target)} 반박: ${escapeHtml(item.point)} — ${escapeHtml(item.reason)}</li>`).join("")}</ul><ul>${(entry.round2?.answers || []).map((item) => `<li>${escapeHtml(item.from)} 요청 답변: ${escapeHtml(item.answer)}</li>`).join("")}</ul></article>`).join("")}${(r.round3 || []).map((item) => `<p><b>Round 3 · ${escapeHtml(DEPT_LABEL[item.agent] || item.agent)}:</b> ${escapeHtml(item.final_position)} — ${escapeHtml(item.resolution)}</p>`).join("")}</details>`
+    : "";
   els.deliverableBoard.innerHTML = `
     <div class="deliverable-doc">
       <header class="deliverable-doc__head">
         <h3>[${escapeHtml(d.id)}] ${escapeHtml(r.title)} ${aiBadge}</h3>
-        <small>업무 지시: ${escapeHtml(d.instruction)}</small>
         <small>작성: 디지털 (총괄 매니저) · ${escapeHtml(d.generatedAt.toLocaleString("ko-KR"))}</small>
         <small>참여 에이전트 ${d.sources.length}명: ${escapeHtml(d.participantLabels.join(", "))}</small>
+        <small>미응답: ${escapeHtml(d.missingStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음")}</small>
+        <small>필요하지만 미선택: ${escapeHtml(d.unselectedStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "없음")}</small>
+        <small>업무 유형: ${escapeHtml(d.classification.label)} · 대표 결정 질문: ${escapeHtml(d.classification.decisionQuestion)}</small>
       </header>
-      <p class="deliverable-doc__summary">${escapeHtml(r.executiveSummary)}</p>
+      <p class="deliverable-doc__summary">${escapeHtml(r.executiveSummary).replace(/\r?\n/g, "<br>")}</p>
+      ${buildVerifiedReportMarkup(r)}
       ${r.sections
         .map(
           (s, i) => `
@@ -661,6 +706,7 @@ function renderDeliverableBoard() {
         )
         .join("")}
       ${actionTable}
+      ${discussion}
       <p class="deliverable-doc__footer">${escapeHtml(deliverableNotice(d))}</p>
     </div>
   `;
@@ -706,16 +752,25 @@ function advance(task, now) {
         "info"
       );
       if (task.finalReportPromise) {
-        task.finalReportPromise.then((report) => {
-          deliverable.report = report || composeLocalReport(deliverable);
-          deliverable.reportSource = report ? "ai" : "fallback";
-          log(
-            "통합 보고서 완성",
-            `${deliverable.id} · ${report ? "GitHub Copilot이" : "템플릿으로"} 통합 업무 보고서를 완성했습니다. '업무 결과물'에서 확인하세요.`,
-            "success"
-          );
+        const applyFinalResult = (result) => {
+          deliverable.report = result.report || null;
+          deliverable.reportSource = result.report ? "ai" : "error";
+          if (result.report) {
+            log("통합 보고서 완성", `${deliverable.id} · GitHub Copilot이 통합 업무 보고서를 작성했습니다.`, "success");
+          } else {
+            showAiError((result.errors || []).map((error) => ({ ...error, agent: error.agent || "digital" })), async () => {
+              deliverable.reportSource = "pending";
+              renderDom();
+              applyFinalResult(await requestFinalReport(task.instruction, task.aiReports, task.requestId, task.missingStaffIds, task.classification, task.unselectedStaffIds, {
+                discussion: task.discussion, round3: task.round3, synthesis: task.synthesis,
+                calculations: task.calculations, guardrailFlags: task.guardrailFlags
+              }));
+            });
+            log("통합 보고서 생성 실패", `${deliverable.id} · 디지털 응답을 확인하고 재시도해 주세요.`, "warn");
+          }
           renderDom();
-        });
+        };
+        task.finalReportPromise.then(applyFinalResult);
       }
     }
     tasks = tasks.filter((t) => t !== task);
@@ -1276,30 +1331,69 @@ function getOrderedSelectedStaffIds() {
   return list.length ? list : window.KIS_EVENTS.CANONICAL_STAFF_ORDER.slice();
 }
 
-// 백엔드(Hermes × GitHub Copilot)에 실제 AI 생성을 요청한다. 실패/타임아웃 시 null을 반환하며,
-// 호출부는 null이면 템플릿으로 자연스럽게 대체한다.
-async function postAi(url, payload, pick) {
+function showAiError(errors, retry) {
+  const panel = document.createElement("div");
+  panel.className = "ai-error";
+  panel.setAttribute("role", "alert");
+  const items = errors?.length ? errors : [{ message: "알 수 없는 서버 응답 오류" }];
+  panel.innerHTML = `<strong>AI 응답 실패</strong><ul>${items.map((e) =>
+    `<li>${escapeHtml(DEPT_LABEL[e.agent] || e.agent || "서버")}: ${escapeHtml(e.message)}</li>`
+  ).join("")}</ul>${typeof retry === "function" ? `<button type="button" class="mini-btn">재시도</button>` : ""}`;
+  if (typeof retry !== "function") {
+    els.aiErrors.appendChild(panel);
+    return;
+  }
+  const button = panel.querySelector("button");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    panel.remove();
+    await retry();
+  });
+  els.aiErrors.appendChild(panel);
+}
+
+async function postAi(url, payload) {
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, useHermes: true })
     });
-    if (!res.ok) return null;
     const data = await res.json();
-    return data.source === "hermes-copilot-live" ? pick(data) || null : null;
-  } catch (_) {
-    return null;
+    if (!res.ok) return { source: "error", errors: [{ agent: null, message: data.message || `HTTP ${res.status}` }] };
+    if (!Array.isArray(data.errors)) return { source: "error", errors: [{ agent: null, message: "서버 응답 형식이 올바르지 않습니다." }] };
+    return data;
+  } catch (error) {
+    return { source: "error", errors: [{ agent: null, message: `서버 연결 또는 응답 오류: ${error.message}` }] };
   }
 }
 
 // 1단계: 선택된 에이전트들이 각자의 역할 정의서에 따라 작성한 업무 산출물
-const requestAiStaffReports = (eventText, staffIds, taskId) =>
-  postAi("/api/market-event", { eventText, staffIds, taskId }, (d) => d.staffReports);
+const requestAiStaffReports = (eventText, staffIds, taskId, financialInputs, round3) =>
+  postAi("/api/market-event", { eventText, staffIds, taskId, financialInputs, round3 });
 
 // 2단계: 디지털(총괄 매니저)이 에이전트 산출물을 자료로 작성한 통합 업무 보고서
-const requestFinalReport = (eventText, staffReports, taskId) =>
-  postAi("/api/final-report", { eventText, staffReports, taskId }, (d) => d.report);
+const requestFinalReport = (eventText, staffReports, taskId, missingStaffIds, classification, unselectedStaffIds, workflow = {}) =>
+  postAi("/api/final-report", { eventText, staffReports, taskId, missingStaffIds, classification, unselectedStaffIds, ...workflow });
+
+function renderWorkflowDetails(result) {
+  const c = result.classification;
+  if (!c) {
+    els.workflowDetails.hidden = true;
+    return;
+  }
+  const stages = result.workflowStages.map((stage) => stage.map((id) => DEPT_LABEL[id] || id).join(" · ")).join(" → ");
+  const excluded = result.excludedStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ");
+  const unselected = result.unselectedStaffIds.map((id) => DEPT_LABEL[id] || id).join(", ");
+  const limited = (result.limitExcludedStaffIds || []).map((id) => DEPT_LABEL[id] || id).join(", ");
+  els.workflowDetails.innerHTML = `<p><b>유형:</b> ${escapeHtml(c.label)}</p>
+    <p><b>대표 결정 질문:</b> ${escapeHtml(c.decisionQuestion)}</p>
+    <p><b>호출 순서:</b> 디지털 분류 → ${escapeHtml(stages || "선택된 담당 부서 없음")} → 디지털 종합</p>
+    <p><b>선택했으나 참여하지 않는 부서:</b> ${escapeHtml(excluded || "없음")}</p>
+    <p><b>필요하지만 미선택:</b> ${escapeHtml(unselected || "없음")}</p>
+    ${limited ? `<p><b>참여 인원 설정 한도로 제외:</b> ${escapeHtml(limited)}</p>` : ""}`;
+  els.workflowDetails.hidden = false;
+}
 
 function setCommandUiBusy(isBusy) {
   const submitBtn = els.form?.querySelector("button[type=submit]");
@@ -1312,28 +1406,93 @@ async function triggerMarketEvent(input, options = {}) {
   const chosenIds = options.selectedStaffIds || getOrderedSelectedStaffIds();
   const eventTextForAi = typeof input === "string" ? input : (input && input.instruction) || "";
   const pendingTaskId = `KIS-${Date.now()}`;
+  let financialInputs = options.financialInputs || {};
+  if (!options.financialInputs && els.financeInputs?.value.trim()) {
+    try {
+      financialInputs = JSON.parse(els.financeInputs.value);
+      if (!financialInputs || typeof financialInputs !== "object" || Array.isArray(financialInputs)) throw new Error("JSON 객체여야 합니다.");
+    } catch (error) {
+      showAiError([{ agent: null, message: `정량 계산 입력 JSON 오류: ${error.message}` }]);
+      return null;
+    }
+  }
+  const enableRound3 = options.round3 ?? Boolean(els.round3Toggle?.checked);
 
   setCommandUiBusy(true);
+  els.workflowDetails.hidden = true;
   log(
     "AI 분석 요청",
-    `GitHub Copilot에게 "${eventTextForAi}" 업무를 ${chosenIds.length}개 에이전트의 역할에 맞춰 요청했습니다. 응답까지 최대 1~2분 걸릴 수 있어요. 잠시만 기다려 주세요...`,
+    `디지털이 업무를 분류하고 선택된 관련 부서를 순서대로 호출합니다. 단계별 재시도에 따라 시간이 걸릴 수 있습니다.`,
     "info"
   );
   renderDom();
 
-  const aiReports = await requestAiStaffReports(eventTextForAi, chosenIds, pendingTaskId);
+  const result = await requestAiStaffReports(eventTextForAi, chosenIds, pendingTaskId, financialInputs, enableRound3);
+  for (const exchange of result.discussion || []) {
+    log("업무 채널 · Round 1 판단", `${DEPT_LABEL[exchange.agent] || exchange.agent}: ${exchange.round1?.position || "미응답"}`, "info");
+    for (const rebuttal of exchange.round2?.rebuttals || []) {
+      log("업무 채널 · Round 2 반박", `${DEPT_LABEL[exchange.agent] || exchange.agent} → ${rebuttal.target}: ${rebuttal.point}`, "info");
+    }
+    if (exchange.round2) log("업무 채널 · Round 2 결론", `${DEPT_LABEL[exchange.agent] || exchange.agent}: ${exchange.round2.revised_position}`, "info");
+  }
+  for (const calculation of result.calculations || []) {
+    log("검증 계산", `${calculation.label}: ${calculation.value} · ${calculation.formula}`, "info");
+  }
+  if (result.classification && Array.isArray(result.workflowStages) && Array.isArray(result.plannedStaffIds) && Array.isArray(result.excludedStaffIds) && Array.isArray(result.unselectedStaffIds)) {
+    renderWorkflowDetails(result);
+  } else {
+    if (result.source !== "error") result.errors = [{ agent: "digital", message: "분류 또는 워크플로 응답 형식이 올바르지 않습니다." }];
+    result.staffReports = {};
+    result.plannedStaffIds = [];
+  }
+  const aiReports = result.staffReports || {};
+  const plannedIds = result.plannedStaffIds || [];
+  const successfulIds = plannedIds.filter((id) => aiReports[id]);
+  const incompleteIds = new Set((result.errors || [])
+    .filter((error) => ["round2", "round3"].includes(error.phase))
+    .map((error) => error.agent));
+  const missingIds = plannedIds.filter((id) => !aiReports[id] || incompleteIds.has(id));
+  if (missingIds.length || result.errors?.length) {
+    const errors = [...(result.errors || [])];
+    for (const id of missingIds) {
+      if (!errors.some((error) => error.agent === id)) errors.push({ agent: id, message: "응답을 받지 못했습니다." });
+    }
+    showAiError(errors, () => triggerMarketEvent(input, { ...options, selectedStaffIds: chosenIds, financialInputs, round3: enableRound3 }));
+    log("직원 응답 실패", `미응답: ${missingIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "서버 오류"}`, "warn");
+  }
+  if (!successfulIds.length) {
+    setCommandUiBusy(false);
+    renderDom();
+    return null;
+  }
 
   const task = window.KIS_EVENTS.makeTask(input, {
     ...options,
-    selectedStaffIds: chosenIds,
-    aiReports
+    selectedStaffIds: successfulIds,
+    aiReports,
+    workflowOrder: true
   });
+  task.missingStaffIds = missingIds;
+  task.unselectedStaffIds = result.unselectedStaffIds;
+  task.aiReports = aiReports;
+  task.requestId = pendingTaskId;
+  task.classification = result.classification;
+  task.discussion = result.discussion || [];
+  task.round3 = result.round3 || [];
+  task.synthesis = result.synthesis || null;
+  task.calculations = result.calculations || [];
+  task.guardrailFlags = result.guardrailFlags || [];
+  task.category = result.classification.label;
+  task.badge = result.classification.label;
   // 에이전트 애니메이션이 진행되는 동안 디지털이 산출물을 종합한 통합 보고서를 동시에 작성한다.
-  if (aiReports) task.finalReportPromise = requestFinalReport(eventTextForAi, aiReports, pendingTaskId);
+  task.finalReportPromise = requestFinalReport(eventTextForAi, aiReports, pendingTaskId, missingIds, result.classification, result.unselectedStaffIds, {
+    discussion: task.discussion, round3: task.round3, synthesis: task.synthesis,
+    calculations: task.calculations, guardrailFlags: task.guardrailFlags
+  });
   tasks.push(task);
   log(
-    aiReports ? "업무 지시 접수 (Copilot 생성)" : "업무 지시 접수 (템플릿)",
-    `${task.id} · "${task.title}" (담당: ${chosenIds.length}명)`,
+    "업무 지시 접수 (Copilot 생성)",
+    `${task.id} · ${result.classification.label} · 응답 ${successfulIds.length}/${plannedIds.length}명 · 결정 질문: ${result.classification.decisionQuestion}`,
     "info"
   );
   setCommandUiBusy(false);
@@ -1345,6 +1504,8 @@ function reset() {
   tasks = [];
   logs = [];
   submittedReports = [];
+  els.aiErrors.replaceChildren();
+  els.workflowDetails.hidden = true;
   for (const s of staff) {
     const home = ZONES[s.home];
     Object.assign(s, {

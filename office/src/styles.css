@@ -212,6 +212,26 @@ button.secondary {
   flex-direction: column;
   gap: 8px;
 }
+
+.ai-error {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #d9822b;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #78350f;
+  overflow-wrap: anywhere;
+}
+.ai-error ul { margin: 6px 0; padding-left: 20px; }
+.workflow-details {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #eef5fb;
+  color: #1f3a5f;
+  overflow-wrap: anywhere;
+}
+.workflow-details p { margin: 4px 0; }
 #commandInput {
   border: 1.5px solid var(--line);
   border-radius: 9px;

@@ -1,0 +1,34 @@
+{
+  "funding_rates": {
+    "label": "조달·금리",
+    "stages": [["wholesale"], ["retail", "comprehensive"], ["risk"], ["legal"]]
+  },
+  "new_deal": {
+    "label": "신규 딜",
+    "stages": [["ibpf"], ["risk"], ["comprehensive"], ["legal"], ["postmgmt"]]
+  },
+  "early_warning": {
+    "label": "사후관리·조기경보",
+    "stages": [["postmgmt"], ["ibpf"], ["risk"], ["comprehensive"], ["wholesale"], ["legal"]]
+  },
+  "condition_change": {
+    "label": "조건변경",
+    "stages": [["ibpf", "postmgmt"], ["risk"], ["comprehensive"], ["legal"]]
+  },
+  "selldown_exit": {
+    "label": "셀다운·Exit",
+    "stages": [["postmgmt", "wholesale"], ["comprehensive"], ["risk"], ["legal"]]
+  },
+  "client_report": {
+    "label": "고객 리포트",
+    "stages": [["retail"], ["comprehensive", "postmgmt"], ["legal"]]
+  },
+  "regular_report": {
+    "label": "정기 보고",
+    "stages": [["postmgmt", "wholesale", "retail"], ["comprehensive"], ["risk"]]
+  },
+  "guardrail_concern": {
+    "label": "가드레일 위반 의심",
+    "stages": [["risk", "legal"]]
+  }
+}

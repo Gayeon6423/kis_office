@@ -1,0 +1,19 @@
+{
+  "maxParticipants": 8,
+  "rounds": {
+    "judgment": 1,
+    "review": 2,
+    "round3Enabled": false
+  },
+  "models": {
+    "judgment": null,
+    "review": null,
+    "synthesis": null,
+    "summary": null
+  },
+  "illustrativeAssumptions": {
+    "fundingAmountKrw": 10000000000,
+    "rateDifferenceBps": 25,
+    "periodDays": 365
+  }
+}
