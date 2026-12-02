@@ -500,8 +500,8 @@ function startDispatchTour(plannedIds, classification) {
       startLiveMove(manager, {
         zoneId: worker.home,
         state: "working",
-        message: clipText(`${worker.name}님, [${label}]${question} 담당 부분 작업 부탁드려요!`, 78),
-        durationMs: 950,
+        message: "작업 부탁드려요!",
+        durationMs: BUBBLE_HOLD_MS,
         onArrive: () => markDispatched(worker.id)
       }, () => visit(index + 1));
     };
@@ -521,8 +521,8 @@ function deliverToManager(id, headline) {
     startLiveMove(s, {
       zoneId: "project_manager_desk",
       state: "working",
-      message: clipText(`자료 전달드립니다. ${headline || ""}`.trim(), 70),
-      durationMs: 900,
+      message: "자료 전달드려요!",
+      durationMs: BUBBLE_HOLD_MS,
       onArrive: () => {
         addLog(id, "AI 총괄 매니저에게 작업 자료 전달");
         addLog("project_manager", `${s.name}님의 작업 자료 수령`);
@@ -1136,7 +1136,7 @@ function runNextLiveHandoff() {
 
   startLiveMove(
     manager,
-    { zoneId: worker.home, state: "working", message: managerInstruction, durationMs: 1000 },
+    { zoneId: worker.home, state: "working", message: managerInstruction, durationMs: BUBBLE_HOLD_MS },
     () => {
       startLiveMove(
         manager,
@@ -1155,7 +1155,7 @@ function runNextLiveHandoff() {
             message: payload.title
           });
           showBubble(worker, payload.title);
-          worker.ambientBubbleUntil = performance.now() + 2200;
+          worker.ambientBubbleUntil = performance.now() + BUBBLE_HOLD_MS;
           finishLiveHandoff();
         }
       );
@@ -1181,8 +1181,12 @@ function goHome(s) {
 }
 
 // ---------- 말풍선 ----------
+const BUBBLE_HOLD_MS = 3000; // 말풍선 유지 시간
+const BUBBLE_MAX_CHARS = 10; // 말풍선 최대 글자 수
+
 function showBubble(s, text) {
-  s.bubbleEl.textContent = text;
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  s.bubbleEl.textContent = t.length > BUBBLE_MAX_CHARS ? `${t.slice(0, BUBBLE_MAX_CHARS)}…` : t;
   s.bubbleEl.hidden = false;
   s.el.classList.add("speaking");
 }
@@ -1675,7 +1679,7 @@ function updateLiveProgress(event) {
       entry.status = "working";
       addLog(event.agent, `${entry.phase} 시작${event.phase === "staff-report" ? ` — 요청: ${clipText(originalInstructionText(liveProgress.instruction), 70)}` : ""}`);
       if (event.agent === "project_manager" && manager && !manager.liveMove) {
-        showBubble(manager, event.phase === "classification" ? "업무를 분류하고 있어요." : "받은 자료로 최종 보고서를 작성 중이에요.");
+        showBubble(manager, event.phase === "classification" ? "분류 중이에요" : "보고서 작성 중");
       }
     } else if (event.status === "retry") {
       addLog(event.agent, `${entry.phase} 재시도 ${event.attempt}/2 — ${clipText(event.message || "응답 오류", 90)}`);
