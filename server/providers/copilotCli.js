@@ -356,7 +356,7 @@ async function runHermesWithRetry(prompt, options) {
   const phase = options.label.split(":")[0];
   const notify = (status, result = null) => options.onProgress?.({
     type: "progress", agent: options.profile, phase, status,
-    ...(result?.value && ["staff-report", "synthesis"].includes(phase) ? { headline: summarizeMarkdown(result.value.markdown).headline.slice(0, 80) } : {})
+    ...(result?.value ? { headline: summarizeMarkdown(result.value.markdown).headline.slice(0, 80) } : {})
   });
   notify("started");
   for (let i = 0; i <= 2; i += 1) {
@@ -365,6 +365,7 @@ async function runHermesWithRetry(prompt, options) {
       notify(result.value ? "completed" : "failed", result);
       return result;
     }
+    options.onProgress?.({ type: "progress", agent: options.profile, phase, status: "retry", attempt: i + 1, message: result.error?.message });
     await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** i)));
   }
 }

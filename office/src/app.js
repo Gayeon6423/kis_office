@@ -84,7 +84,7 @@ async function fetchDefaultPrompt(id) {
 // 사무실 화면의 이름표에 표시하는 직원 이름
 const PERSON_NAMES = {
   project_manager: "정가연", ibpf: "김상우", comprehensive: "김의재", wholesale: "이정무",
-  retail: "최만기", risk: "김유진", legal: "이수", postmgmt: "남서현"
+  retail: "최만기", risk: "김유진", legal: "남서현", postmgmt: "이수"
 };
 
 const STAFF = [
@@ -210,6 +210,9 @@ let tasks = [];
 let logs = [];
 let submittedReports = []; // 직원들이 제출한 구조화된 '업무 보고' 카드 목록
 let liveProgress = null;
+// 진행 업무 목록: 지시한 업무가 쌓이고 진행 중/완료/실패 상태가 표시된다. 항목을 누르면 그 업무의 진행 과정을 본다.
+let jobs = [];
+let viewJobId = null;
 let commandBusy = false;
 let deliverables = []; // 완료된 업무별 종합 '업무 결과물' 목록 (최신순)
 let selectedDeliverableId = null;
@@ -438,6 +441,7 @@ function resetChoreo() {
   choreo.slot = 0;
 }
 
+const originalInstructionText = (text) => String(text || "").split("\n\n다음 첨부 파일은 검토 자료이며")[0].trim();
 const clipText = (text, limit) => (String(text).length > limit ? `${String(text).slice(0, limit - 1)}…` : String(text));
 
 function enqueueMove(id, job) {
@@ -466,6 +470,8 @@ function returnHome(s, done) {
 
 function markDispatched(id) {
   choreo.dispatched.add(id);
+  addLog("project_manager", `${byId[id]?.name || id}님께 업무 전달`);
+  addLog(id, "AI 총괄 매니저로부터 업무를 전달받음");
   const pending = choreo.pendingDelivery.get(id);
   if (pending !== undefined) {
     choreo.pendingDelivery.delete(id);
@@ -515,7 +521,11 @@ function deliverToManager(id, headline) {
       zoneId: "project_manager_desk",
       state: "working",
       message: clipText(`자료 전달드립니다. ${headline || ""}`.trim(), 70),
-      durationMs: 900
+      durationMs: 900,
+      onArrive: () => {
+        addLog(id, "AI 총괄 매니저에게 작업 자료 전달");
+        addLog("project_manager", `${s.name}님의 작업 자료 수령`);
+      }
     }, () => returnHome(s));
   });
 }
@@ -523,19 +533,26 @@ function deliverToManager(id, headline) {
 // ---------- 구조화된 '업무 보고' 보드 렌더링 ----------
 function renderReportBoard() {
   if (!els.reportBoard) return;
-  const progressCards = liveProgress ? Object.entries(liveProgress.agents).map(([id, entry]) => {
+  const job = viewedJob();
+  const viewProgress = job ? job.progress : liveProgress;
+  const reportsInView = job && job.progress !== liveProgress ? job.reports : submittedReports;
+  const clock = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour12: false });
+  const progressCards = viewProgress ? Object.entries(viewProgress.agents).map(([id, entry]) => {
     const now = Date.now();
     const waiting = entry.waitMs ?? (now - entry.queuedAt);
     const working = entry.workMs + (entry.startedAt ? now - entry.startedAt : 0);
     const labels = { waiting: "대기 중", working: "작업 중", completed: "단계 완료", failed: "오류", excluded: "이번 업무 제외" };
     const phase = entry.phase ? ` · ${entry.phase}` : "";
-    return `<div class="progress-row progress-row--${entry.status}"><strong>${escapeHtml(DEPT_LABEL[id] || id)}</strong><span>${labels[entry.status]}${escapeHtml(phase)}</span><small>대기 ${formatElapsed(waiting)} · 작업 ${formatElapsed(working)}</small></div>`;
+    const detail = entry.expanded
+      ? `<ol class="progress-log">${entry.log.length ? entry.log.map((item) => `<li><time>${clock(item.t)}</time>${escapeHtml(item.text)}</li>`).join("") : "<li>아직 기록이 없습니다.</li>"}</ol>`
+      : "";
+    return `<div class="progress-row progress-row--${entry.status}${entry.expanded ? " is-open" : ""}" data-agent="${id}" role="button" tabindex="0" title="눌러서 진행 과정 보기"><strong>${escapeHtml(DEPT_LABEL[id] || id)}</strong><span>${labels[entry.status]}${escapeHtml(phase)} ${entry.expanded ? "▲" : "▼"}</span><small>대기 ${formatElapsed(waiting)} · 작업 ${formatElapsed(working)}</small>${detail}</div>`;
   }).join("") : "";
   if (els.artifactBadge) {
-    const doneCount = submittedReports.filter((r) => r.status === "done").length;
-    const totalCount = submittedReports.length;
-    const activeCount = liveProgress ? Object.values(liveProgress.agents).filter((entry) => entry.status === "working").length : 0;
-    els.artifactBadge.textContent = activeCount ? `작업 중 ${activeCount}명` : liveProgress && !liveProgress.finished ? "업무 진행 중" :
+    const doneCount = reportsInView.filter((r) => r.status === "done").length;
+    const totalCount = reportsInView.length;
+    const activeCount = viewProgress ? Object.values(viewProgress.agents).filter((entry) => entry.status === "working").length : 0;
+    els.artifactBadge.textContent = activeCount ? `작업 중 ${activeCount}명` : viewProgress && !viewProgress.finished ? "업무 진행 중" :
       totalCount === 0
         ? "대기 중"
         : doneCount < totalCount
@@ -543,12 +560,12 @@ function renderReportBoard() {
         : `보고 완료 (${doneCount}명)`;
   }
 
-  if (!submittedReports.length) {
-    els.reportBoard.innerHTML = progressCards || `<p class="empty">위에서 에이전트를 선택하고 업무를 지시하면, 담당 에이전트들이 컴퓨터를 켜고 작업한 뒤 이해하기 쉽게 정리된 <b>업무 보고</b>를 올립니다.</p>`;
+  if (!reportsInView.length) {
+    setBoardHtml(progressCards || `<p class="empty">위에서 에이전트를 선택하고 업무를 지시하면, 담당 에이전트들이 컴퓨터를 켜고 작업한 뒤 이해하기 쉽게 정리된 <b>업무 보고</b>를 올립니다.</p>`);
     return;
   }
 
-  els.reportBoard.innerHTML = progressCards + submittedReports
+  setBoardHtml(progressCards + reportsInView
     .map((item) => {
       const s = byId[item.staffId] || staff[0];
       const isWorking = item.status === "working";
@@ -572,7 +589,30 @@ function renderReportBoard() {
         </article>
       `;
     })
-    .join("");
+    .join(""));
+}
+
+// 내용이 바뀐 경우에만 DOM을 다시 그려 클릭과 선택이 끊기지 않게 한다.
+let lastBoardHtml = "";
+function setBoardHtml(html) {
+  if (html === lastBoardHtml) return;
+  lastBoardHtml = html;
+  els.reportBoard.innerHTML = html;
+}
+
+if (els.reportBoard) {
+  const toggleRow = (event) => {
+    const row = event.target.closest?.(".progress-row[data-agent]");
+    if (!row) return;
+    const entry = viewedJob()?.progress.agents[row.dataset.agent];
+    if (!entry) return;
+    entry.expanded = !entry.expanded;
+    renderReportBoard();
+  };
+  els.reportBoard.addEventListener("mousedown", toggleRow);
+  els.reportBoard.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleRow(event); }
+  });
 }
 
 // ---------- 업무 결과물(최종 보고서) 생성 & 렌더링 ----------
@@ -802,7 +842,10 @@ function advance(task, now) {
               deliverable.reportSource = "pending";
               setCommandUiBusy(true);
               liveProgress = task.progress;
-              if (liveProgress) liveProgress.finished = false;
+              if (liveProgress) {
+                liveProgress.finished = false;
+                if (liveProgress.job) { liveProgress.job.status = "running"; liveProgress.job.finishedAt = null; viewJobId = liveProgress.job.id; }
+              }
               renderDom();
               applyFinalResult(await requestFinalReport(task.aiInstruction || task.instruction, task.aiReports, task.requestId, task.missingStaffIds, task.classification, task.unselectedStaffIds, {
                 discussion: task.discussion, synthesis: task.synthesis,
@@ -811,7 +854,8 @@ function advance(task, now) {
             });
             log("통합 보고서 작성 문제", `${deliverable.id} · ${result.report ? "직원 답변 취합본으로 대체했습니다. 재시도해 정식 보고서를 받을 수 있습니다." : "AI 총괄 매니저 응답을 확인하고 재시도해 주세요."}`, "warn");
           }
-          finishLiveProgress([...(task.progressErrors || []), ...(result.errors || [])]);
+          const allErrors = [...(task.progressErrors || []), ...(result.errors || [])];
+          finishLiveProgress(allErrors, !result.report ? "failed" : allErrors.length ? "partial" : "done");
           setCommandUiBusy(false);
           renderDom();
         };
@@ -1222,28 +1266,51 @@ function renderDom() {
 }
 
 function renderQueue() {
-  const liveTask = liveProgress && !liveProgress.finished;
-  els.queueCount.textContent = `${tasks.length + (liveTask ? 1 : 0)}개`;
-  const currentAgents = liveTask ? Object.entries(liveProgress.agents)
-    .filter(([, entry]) => entry.status === "working")
-    .map(([id]) => DEPT_LABEL[id] || id).join(", ") : "";
-  els.queue.innerHTML =
-    (liveTask ? `<div class="queue-item active"><strong>${escapeHtml(liveProgress.instruction)}</strong><span>진행 중 · ${escapeHtml(currentAgents || "첨부 및 담당 부서 확인 중")}</span></div>` : "") + tasks
-      .map((t) => {
-        const step = t.steps[t.stepIndex];
-        const stateText = t.live
-          ? { queued: "대기", active: "작업 중", done: "완료" }[t.status] || t.status
-          : t.status === "queued"
-          ? "대기 중"
-          : step && byId[step.staffId]
-          ? `${byId[step.staffId].name} · ${step.message}`
-          : "마무리";
-        return `<div class="queue-item ${t.status === "active" ? "active" : ""}">
-          <strong>${t.title || t.instruction}</strong>
-          <span>${t.id} · ${t.dept || ""} · ${stateText}</span>
-        </div>`;
-      })
-      .join("") || `<p class="empty">현재 진행 중인 업무가 없습니다.</p>`;
+  const running = jobs.filter((job) => job.status === "running").length;
+  els.queueCount.textContent = `진행 ${running} · 완료 ${jobs.length - running}`;
+  const clock = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour12: false });
+  const jobHtml = jobs.map((job) => {
+    const active = job.status === "running"
+      ? Object.entries(job.progress.agents).filter(([, entry]) => entry.status === "working").map(([id]) => DEPT_LABEL[id] || id).join(", ")
+      : "";
+    const detail = job.status === "running"
+      ? `${active || "업무 준비 중"}`
+      : `${clock(job.startedAt)} → ${clock(job.finishedAt)} · 소요 ${formatElapsed(job.finishedAt - job.startedAt)}`;
+    return `<div class="queue-item queue-item--${job.status}${job.id === (viewedJob()?.id) ? " is-selected" : ""}" data-job="${job.id}" role="button" tabindex="0">
+      <strong>${escapeHtml(clipText(originalInstructionText(job.instruction), 60))}</strong>
+      <span><b class="job-badge job-badge--${job.status}">${JOB_STATUS[job.status]}</b> ${escapeHtml(detail)}</span>
+    </div>`;
+  }).join("");
+  const legacyHtml = tasks
+    .map((t) => {
+      const step = t.steps[t.stepIndex];
+      const stateText = t.live
+        ? { queued: "대기", active: "작업 중", done: "완료" }[t.status] || t.status
+        : t.status === "queued"
+        ? "대기 중"
+        : step && byId[step.staffId]
+        ? `${byId[step.staffId].name} · ${step.message}`
+        : "마무리";
+      return `<div class="queue-item ${t.status === "active" ? "active" : ""}">
+        <strong>${t.title || t.instruction}</strong>
+        <span>${t.id} · ${t.dept || ""} · ${stateText}</span>
+      </div>`;
+    })
+    .join("");
+  els.queue.innerHTML = jobHtml + legacyHtml || `<p class="empty">아직 지시한 업무가 없습니다.</p>`;
+}
+
+if (els.queue) {
+  const selectJob = (event) => {
+    const item = event.target.closest?.(".queue-item[data-job]");
+    if (!item) return;
+    viewJobId = item.dataset.job;
+    renderDom();
+  };
+  els.queue.addEventListener("mousedown", selectJob);
+  els.queue.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectJob(event); }
+  });
 }
 
 function renderAgents() {
@@ -1489,11 +1556,30 @@ function formatElapsed(milliseconds) {
 function beginLiveProgress(ids, instruction) {
   const now = Date.now();
   liveProgress = { finished: false, instruction, agents: Object.fromEntries([...new Set(["project_manager", ...ids])].map((id) =>
-    [id, { status: "waiting", queuedAt: now, waitMs: null, workMs: 0, startedAt: null, phase: "" }])) };
+    [id, { status: "waiting", queuedAt: now, waitMs: null, workMs: 0, startedAt: null, phase: "", log: [], expanded: false }])) };
+  const job = { id: `J${now}`, instruction, status: "running", startedAt: now, finishedAt: null, progress: liveProgress, reports: [] };
+  liveProgress.job = job;
+  jobs.unshift(job);
+  jobs = jobs.slice(0, 30);
+  viewJobId = job.id;
+  addLog("project_manager", `업무 지시 접수: ${clipText(instruction, 90)}`);
   submittedReports = [];
   resetChoreo();
   renderDom();
 }
+
+const PHASE_LABELS = { classification: "업무 분류", "staff-report": "답변 작성", round2: "상호 검토", synthesis: "대안 합성", "final-report": "최종 보고서 작성" };
+
+function addLog(id, text) {
+  const entry = liveProgress?.agents[id];
+  if (entry) entry.log.push({ t: Date.now(), text });
+}
+
+function viewedJob() {
+  return jobs.find((job) => job.id === viewJobId) || jobs[0] || null;
+}
+
+const JOB_STATUS = { running: "진행 중", done: "완료", partial: "완료 (일부 미응답)", failed: "실패" };
 
 function updateLiveProgress(event) {
   if (!liveProgress) return;
@@ -1505,20 +1591,26 @@ function updateLiveProgress(event) {
         entry.waitMs = Date.now() - entry.queuedAt;
       }
     }
+    const planned = (event.plannedStaffIds || []).filter((id) => id !== "project_manager");
+    if (event.classification) addLog("project_manager", `업무 분류 결과: ${event.classification.label} · 결정 질문: ${event.classification.decisionQuestion}`);
+    addLog("project_manager", planned.length ? `업무를 맡길 직원: ${planned.map((id) => byId[id]?.name || id).join(", ")}` : "맡길 직원이 없어 직접 정리합니다.");
     startDispatchTour(event.plannedStaffIds || [], event.classification);
   } else if (event.type === "progress" && liveProgress.agents[event.agent]) {
     const entry = liveProgress.agents[event.agent];
-    const phases = { classification: "업무 분류", "staff-report": "답변 작성", round2: "상호 검토", synthesis: "대안 합성", "final-report": "최종 보고서 작성" };
-    entry.phase = phases[event.phase] || event.phase;
+    entry.phase = PHASE_LABELS[event.phase] || event.phase;
     const manager = byId.project_manager;
     if (event.status === "started") {
       entry.waitMs ??= Date.now() - entry.queuedAt;
       entry.startedAt = Date.now();
       entry.status = "working";
+      addLog(event.agent, `${entry.phase} 시작${event.phase === "staff-report" ? ` — 요청: ${clipText(originalInstructionText(liveProgress.instruction), 70)}` : ""}`);
       if (event.agent === "project_manager" && manager && !manager.liveMove) {
         showBubble(manager, event.phase === "classification" ? "업무를 분류하고 있어요." : "받은 자료로 최종 보고서를 작성 중이에요.");
       }
+    } else if (event.status === "retry") {
+      addLog(event.agent, `${entry.phase} 재시도 ${event.attempt}/2 — ${clipText(event.message || "응답 오류", 90)}`);
     } else if (event.status === "completed" || event.status === "failed") {
+      addLog(event.agent, event.status === "completed" ? `${entry.phase} 완료${event.headline ? ` — ${clipText(event.headline, 90)}` : ""}` : `${entry.phase} 실패`);
       if (entry.startedAt) entry.workMs += Date.now() - entry.startedAt;
       entry.startedAt = null;
       entry.status = event.status;
@@ -1530,9 +1622,15 @@ function updateLiveProgress(event) {
   draw(performance.now());
 }
 
-function finishLiveProgress(errors = []) {
+function finishLiveProgress(errors = [], status = null) {
   if (!liveProgress) return;
   liveProgress.finished = true;
+  if (liveProgress.job) {
+    liveProgress.job.status = status || (errors.length ? "failed" : "done");
+    liveProgress.job.finishedAt = Date.now();
+    liveProgress.job.reports = submittedReports.map((item) => ({ ...item }));
+    addLog("project_manager", liveProgress.job.status === "failed" ? "업무가 완료되지 못했습니다." : `업무 ${JOB_STATUS[liveProgress.job.status]}`);
+  }
   if (byId.project_manager && !byId.project_manager.liveMove) hideBubble(byId.project_manager);
   const now = Date.now();
   for (const [id, entry] of Object.entries(liveProgress.agents)) {
@@ -1601,7 +1699,7 @@ async function triggerMarketEvent(input, options = {}) {
     attachments = options.attachments || await extractSelectedAttachments(Array.from(els.attachments?.files || []));
   } catch (error) {
     showAiError([{ message: `첨부 파일 오류: ${error.message}` }]);
-    finishLiveProgress();
+    finishLiveProgress([], "failed");
     setCommandUiBusy(false);
     return null;
   }
@@ -1645,7 +1743,7 @@ async function triggerMarketEvent(input, options = {}) {
     log("직원 응답 실패", `미응답: ${missingIds.map((id) => DEPT_LABEL[id] || id).join(", ") || "서버 오류"}`, "warn");
   }
   if (!successfulIds.length && (!result.classification || result.errors?.some((error) => error.code === "participant_limit"))) {
-    finishLiveProgress(result.errors);
+    finishLiveProgress(result.errors || [], "failed");
     setCommandUiBusy(false);
     renderDom();
     return null;
@@ -1702,6 +1800,8 @@ function reset() {
   logs = [];
   submittedReports = [];
   liveProgress = null;
+  jobs = [];
+  viewJobId = null;
   resetChoreo();
   els.aiErrors.replaceChildren();
   els.workflowDetails.hidden = true;
@@ -1917,5 +2017,5 @@ setInterval(() => {
     lastTime = now;
     update(dt, now);
   }
-  if (liveProgress && !liveProgress.finished) renderReportBoard();
+  if (liveProgress && !liveProgress.finished) { renderReportBoard(); renderQueue(); }
 }, 250);

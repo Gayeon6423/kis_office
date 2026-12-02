@@ -379,10 +379,13 @@ def run_hermes_with_retry(prompt: str, label: str, profile: str, model: str | No
         if "value" in result or attempt == MAX_RETRIES:
             if on_progress:
                 event = {"type": "progress", "agent": profile, "phase": phase, "status": "completed" if "value" in result else "failed"}
-                if "value" in result and phase in ("staff-report", "synthesis"):
+                if "value" in result:
                     event["headline"] = summarize_markdown(result["value"]["markdown"])["headline"][:80]
                 on_progress(event)
             return result
+        if on_progress:
+            on_progress({"type": "progress", "agent": profile, "phase": phase, "status": "retry", "attempt": attempt + 1,
+                         "message": result.get("error", {}).get("message")})
         time.sleep(2 ** attempt)
     return result
 

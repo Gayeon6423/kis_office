@@ -361,7 +361,7 @@ button.secondary {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 120px;
+  max-height: 190px;
 }
 .queue-item {
   border: 1px solid var(--line);
@@ -1218,3 +1218,38 @@ button.secondary {
   border-left-color: #c2402f;
   background: #fff3f1;
 }
+
+/* 업무 보고: 눌러서 펼치는 진행 과정 */
+.progress-row[data-agent] { cursor: pointer; }
+.progress-row[data-agent]:hover { filter: brightness(0.98); }
+.progress-row.is-open { box-shadow: 0 0 0 2px rgba(21, 150, 95, 0.25); }
+.progress-log {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  list-style: none;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #d5dfe9;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: default;
+}
+.progress-log li { padding: 2px 0 2px 2px; border-bottom: 1px dashed #e5ebf1; }
+.progress-log li:last-child { border-bottom: 0; }
+.progress-log time { display: inline-block; margin-right: 8px; color: #64748b; font-variant-numeric: tabular-nums; }
+
+/* 진행 업무 목록: 업무가 쌓이고 상태가 표시된다 */
+.queue-item[data-job] { cursor: pointer; }
+.queue-item.is-selected { border-color: var(--navy); box-shadow: 0 0 0 2px rgba(16, 44, 72, 0.15); }
+.queue-item--running { background: #f1faf5; border-color: #15965f; }
+.queue-item--failed { background: #fff3f1; }
+.job-badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 10.5px; font-weight: 800; color: #fff; background: #64748b; }
+.job-badge--running { background: #15965f; animation: job-pulse 1.4s ease-in-out infinite; }
+.job-badge--done { background: #2563eb; }
+.job-badge--partial { background: #d97706; }
+.job-badge--failed { background: #c2402f; }
+@keyframes job-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .job-badge--running { animation: none; } }

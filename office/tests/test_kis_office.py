@@ -309,7 +309,8 @@ def test_empty_response_is_retried_and_progress_is_reported(monkeypatch) -> None
     monkeypatch.setattr(run_office, "run_hermes", lambda prompt, label, profile, model=None: outcomes.pop(0))
     result = run_office.run_hermes_with_retry("p", "staff-report:risk", "risk", None, events.append)
     assert result == {"value": {"markdown": "답변"}} and delays == [1]
-    assert [e["status"] for e in events] == ["started", "completed"] and events[0]["phase"] == "staff-report"
+    assert [e["status"] for e in events] == ["started", "retry", "completed"] and events[0]["phase"] == "staff-report"
+    assert events[1]["attempt"] == 1 and "비어" in events[1]["message"] and events[2]["headline"] == "답변"
 
 
 def test_review_skipped_for_single_agent(monkeypatch, fake_hermes_home) -> None:
