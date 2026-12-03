@@ -323,7 +323,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   server.listen(PORT, "127.0.0.1", () => {
     console.log("==========================================================");
     console.log(`  KIS AI 가상오피스 (8개 에이전트): http://localhost:${PORT}`);
-    console.log("  에이전트: AI 총괄 매니저 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부");
+    console.log("  에이전트: AI 총괄 매니저 · IB·PF · Portfolio Management · 홀세일 · 리테일(PB) · 리스크관리본부 · 법무지원부 · 상품부");
     console.log("  모델 엔진: GitHub Copilot (Hermes Provider: copilot)");
     console.log("  업무 기록 폴더: work_records/");
     console.log("==========================================================");

@@ -84,7 +84,7 @@
   <rect x="746" y="48" width="330" height="398" fill="#e6e0ee"/>
   <ellipse cx="911" cy="55" rx="130" ry="90" fill="url(#warmLampGlow)"/>
   <rect x="766" y="64" width="148" height="26" rx="13" fill="#6c4fb0"/>
-  <text x="840" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · 종합금융본부</text>
+  <text x="840" y="81" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="12" font-weight="800">2F · Portfolio Management</text>
   <line x1="960" y1="48" x2="960" y2="88" stroke="#64748b" stroke-width="2"/>
   <path d="M944,96 C944,82 976,82 976,96 Z" fill="#6c4fb0"/>
   <ellipse cx="960" cy="96" rx="14" ry="3" fill="#fef08a"/>
@@ -126,7 +126,7 @@
   <!-- ==================== 1층 (1F): PB 프라이빗 뱅킹 라운지 (4인석) ==================== -->
   <rect x="58" y="510" width="1362" height="340" fill="#efe9dd"/>
   <rect x="58" y="510" width="1362" height="42" fill="#2e5a44"/>
-  <text x="86" y="536" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="14" font-weight="800">1F · KIS 종합금융 지원 라운지 (리테일(PB) · 심사·리스크 · 법무 · 투자·재무관리)</text>
+  <text x="86" y="536" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="14" font-weight="800">1F · KIS 종합금융 지원 라운지 (리테일(PB) · 리스크관리본부 · 법무 · 상품부)</text>
   <text x="1150" y="536" fill="#bbf7d0" font-family="Pretendard, sans-serif" font-size="12" font-weight="700">조달 · 심사 · 계약 · 사후관리</text>
 
   <ellipse cx="223" cy="560" rx="140" ry="85" fill="url(#warmLampGlow)"/>
@@ -145,7 +145,7 @@
 
   <rect x="436" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
   <rect x="450" y="590" width="154" height="22" rx="5" fill="#2e6b4f"/>
-  <text x="527" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">심사·리스크관리부 · 심사·한도</text>
+  <text x="527" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">리스크관리본부 · 사후관리</text>
   <text x="452" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• NCR 한도·자산군 가이드라인</text>
   <text x="452" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• 스트레스 시나리오·유동성 점검</text>
 
@@ -161,7 +161,7 @@
 
   <rect x="1124" y="576" width="256" height="114" rx="8" fill="#ffffff" stroke="#cbb89d" stroke-width="2.5"/>
   <rect x="1138" y="590" width="156" height="22" rx="5" fill="#1f5f5b"/>
-  <text x="1216" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">투자·재무관리부 · 사후관리</text>
+  <text x="1216" y="605" text-anchor="middle" fill="#ffffff" font-family="Pretendard, sans-serif" font-size="11" font-weight="800">상품부 · 금융상품</text>
   <text x="1140" y="634" fill="#334155" font-family="Pretendard, sans-serif" font-size="11.5" font-weight="700">• 기표·인출·충당금 산정</text>
   <text x="1140" y="656" fill="#475569" font-family="Pretendard, sans-serif" font-size="11">• 조기 경보·상환 자금 대사</text>
 

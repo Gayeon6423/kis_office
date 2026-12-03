@@ -16,7 +16,7 @@ window.KANBAN = [
   },
   {
     "id": "kis_chain_03",
-    "title": "[운용 허브] 종합금융본부 1차 스크리닝 및 IMA북 Duration 계획",
+    "title": "[운용 허브] Portfolio Management 1차 스크리닝 및 IMA북 Duration 계획",
     "status": "running",
     "assignee": "comprehensive",
     "updated_at": "2026-12-01T08:02:00Z"
@@ -37,7 +37,7 @@ window.KANBAN = [
   },
   {
     "id": "kis_chain_06",
-    "title": "[심사] 심사·리스크관리부 NCR 한도 및 D-22 사전협의 쟁점 회신",
+    "title": "[심사] 리스크관리본부 NCR 한도 및 D-22 사전협의 쟁점 회신",
     "status": "running",
     "assignee": "risk",
     "updated_at": "2026-12-01T08:05:00Z"

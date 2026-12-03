@@ -1,50 +1,180 @@
 {
   "funding_rates": {
     "label": "조달·금리",
-    "stages": [["wholesale"], ["retail", "comprehensive"], ["risk"], ["legal"]]
+    "stages": [
+      [
+        "wholesale"
+      ],
+      [
+        "retail",
+        "comprehensive"
+      ],
+      [
+        "risk"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "new_deal": {
     "label": "신규 딜",
-    "stages": [["ibpf"], ["comprehensive"], ["risk"], ["legal"], ["postmgmt"]]
+    "stages": [
+      [
+        "ibpf"
+      ],
+      [
+        "comprehensive"
+      ],
+      [
+        "risk"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "early_warning": {
     "label": "사후관리·조기경보",
-    "stages": [["postmgmt"], ["ibpf"], ["risk"], ["comprehensive"], ["wholesale"], ["legal"]]
+    "stages": [
+      [
+        "risk"
+      ],
+      [
+        "ibpf"
+      ],
+      [
+        "comprehensive"
+      ],
+      [
+        "wholesale"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "condition_change": {
     "label": "조건변경",
-    "stages": [["ibpf", "postmgmt"], ["risk"], ["comprehensive"], ["legal"]]
+    "stages": [
+      [
+        "ibpf"
+      ],
+      [
+        "risk"
+      ],
+      [
+        "comprehensive"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "selldown_exit": {
     "label": "셀다운·Exit",
-    "stages": [["postmgmt", "wholesale"], ["comprehensive"], ["risk"], ["legal"]]
+    "stages": [
+      [
+        "wholesale"
+      ],
+      [
+        "comprehensive"
+      ],
+      [
+        "risk"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "client_report": {
     "label": "고객 리포트",
-    "stages": [["retail"], ["comprehensive", "postmgmt"], ["legal"]]
+    "stages": [
+      [
+        "retail"
+      ],
+      [
+        "comprehensive",
+        "product"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "regular_report": {
     "label": "정기 보고",
-    "stages": [["postmgmt", "wholesale", "retail"], ["comprehensive"], ["risk"]]
+    "stages": [
+      [
+        "product",
+        "wholesale",
+        "retail"
+      ],
+      [
+        "comprehensive"
+      ],
+      [
+        "risk"
+      ]
+    ]
   },
   "fund_launch": {
     "label": "신규 펀드 출시·영업 준비",
-    "stages": [["retail"], ["legal"]]
+    "stages": [
+      [
+        "wholesale",
+        "product"
+      ],
+      [
+        "risk"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "product_sales": {
     "label": "상품 라인업·매각 영업",
-    "stages": [["retail"], ["legal"]]
+    "stages": [
+      [
+        "product"
+      ],
+      [
+        "retail"
+      ],
+      [
+        "legal"
+      ]
+    ]
   },
   "ima_planning": {
     "label": "IMA 모집 계획·수익률 협의",
-    "stages": [["comprehensive"], ["retail"]]
+    "stages": [
+      [
+        "comprehensive"
+      ],
+      [
+        "retail"
+      ]
+    ]
   },
   "fund_market_trend": {
     "label": "펀드 시장·판매 동향 분석",
-    "stages": [["retail", "wholesale"]]
+    "stages": [
+      [
+        "retail",
+        "wholesale"
+      ]
+    ]
   },
   "guardrail_concern": {
     "label": "가드레일 위반 의심",
-    "stages": [["risk", "legal"]]
+    "stages": [
+      [
+        "risk",
+        "legal"
+      ]
+    ]
   }
 }

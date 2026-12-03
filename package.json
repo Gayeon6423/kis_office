@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "KIS AI 가상오피스 — 8개 AI 에이전트(AI 총괄 매니저·IB·PF·종합금융본부·홀세일·리테일·심사·법무·투자재무) 업무 오피스 (Hermes x GitHub Copilot)",
+  "description": "KIS AI 가상오피스 — 8개 AI 에이전트(AI 총괄 매니저·IB·PF·Portfolio Management·홀세일·리테일·심사·법무·투자재무) 업무 오피스 (Hermes x GitHub Copilot)",
   "scripts": {
     "start": "node server.js",
     "sync-profiles": ".venv/bin/python scripts/sync_hermes_profiles.py",

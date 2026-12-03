@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """KIS AI 가상오피스 — Python venv 기반 로컬 허브 서버.
 
-8개 AI 에이전트(AI 총괄 매니저·IB·PF·종합금융본부·홀세일·리테일(PB)·심사·리스크관리부·법무지원부·투자·재무관리부)가
+8개 AI 에이전트(AI 총괄 매니저·IB·PF·Portfolio Management·홀세일·리테일(PB)·리스크관리본부·법무지원부·상품부)가
 GitHub Copilot(Hermes)으로 업무 답변을 마크다운으로 작성하고, AI 총괄 매니저가 이를 모아 최종 보고서(마크다운 → HTML)를 만든다.
 모델 응답은 형식을 검증하지 않는다. 내용이 비어 있거나 프로세스가 실패한 경우에만 재시도한다.
 
@@ -71,12 +71,12 @@ REPORT_DOCX_FILE = "최종보고서.docx"
 STAFF_ROSTER = [
     {"id": "project_manager", "name": "AI 총괄 매니저", "role": "업무 총괄·보고서 작성"},
     {"id": "ibpf", "name": "IB·PF", "role": "딜 소싱 매니저"},
-    {"id": "comprehensive", "name": "종합금융본부", "role": "투자운용 리드 · 허브"},
-    {"id": "wholesale", "name": "홀세일", "role": "기관 조달·세일즈 매니저"},
-    {"id": "retail", "name": "리테일(PB)", "role": "리테일 조달 매니저"},
-    {"id": "risk", "name": "심사·리스크관리부", "role": "심사·한도 매니저"},
+    {"id": "comprehensive", "name": "Portfolio Management", "role": "투자운용 리드 · 허브"},
+    {"id": "wholesale", "name": "홀세일", "role": "기관 세일즈 매니저"},
+    {"id": "retail", "name": "리테일(PB)", "role": "개인자산관리 전문가"},
+    {"id": "risk", "name": "리스크관리본부", "role": "사후관리 및 리스크 매니저"},
     {"id": "legal", "name": "법무지원부", "role": "법무·컴플라이언스 매니저"},
-    {"id": "postmgmt", "name": "투자·재무관리부", "role": "사후관리·재무 매니저"},
+    {"id": "product", "name": "상품부", "role": "금융 상품 전문가"},
 ]
 STAFF_ORDER = [s["id"] for s in STAFF_ROSTER]
 DEPARTMENTS = STAFF_ORDER
@@ -213,7 +213,7 @@ def build_synthesis_prompt(event_text: str, question: str, reports: dict, review
         f"부서별 답변:\n{_peer_markdown(reports, roster, '')}",
         f"상호 검토:\n{review_text}" if review_text else "",
         f"참고 계산:\n{_calculation_lines(calculations)}" if calculations else "",
-        "종합금융본부 허브로서 위 작업 결과를 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 작업 결과 반영 내용, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
+        "Portfolio Management 허브로서 위 작업 결과를 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 작업 결과 반영 내용, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
         "마크다운으로 자유롭게 쓴다. 코드펜스는 쓰지 않는다.",
     ]))
 
@@ -239,7 +239,7 @@ def build_final_report_prompt(event_text: str, staff_reports: dict, roster: list
         f"업무 유형: {classification['label']}. 대표의 최종 결정 질문: {classification['decisionQuestion']}" if classification else "",
         f"## 직원 답변\n{_agent_markdown_blocks(roster, staff_reports) or '(응답한 직원 없음)'}",
         f"## 상호 검토\n{reviews}" if reviews else "",
-        f"## 종합금융본부 대안 합성\n{synthesis}" if synthesis else "",
+        f"## Portfolio Management 대안 합성\n{synthesis}" if synthesis else "",
         f"## 참고 계산\n{_calculation_lines(workflow['calculations'])}" if workflow.get("calculations") else "",
         f"미응답 부서: {names(missing_ids)}. 이 부서의 작업 내용은 추정하지 말고 보고서에 '미응답'으로 적어라.",
         f"이번에 호출하지 않은 관련 부서: {names(unselected_ids)}." if unselected_ids else "",
@@ -556,7 +556,7 @@ def _compile_answers(roster: list[dict], staff_reports: dict, discussion: list, 
         "## 직원 답변",
         _agent_markdown_blocks(roster, staff_reports) or "(응답한 직원이 없습니다)",
         f"## 상호 검토\n{review_blocks}" if reviewed else "",
-        f"## 종합금융본부 대안 합성\n{synthesis['markdown']}" if isinstance(synthesis, dict) and synthesis.get("markdown") else "",
+        f"## Portfolio Management 대안 합성\n{synthesis['markdown']}" if isinstance(synthesis, dict) and synthesis.get("markdown") else "",
     ]))
 
 
@@ -679,7 +679,7 @@ def build_request_markdown(task_id, event_text: str, result: dict) -> str:
             lines.extend([f"### {_staff_label(entry['agent'])}", _demote(entry["round2"]["markdown"]), ""])
     synthesis = result.get("synthesis")
     if synthesis and synthesis.get("markdown"):
-        lines.extend(["## 종합금융본부 대안 합성", _demote(synthesis["markdown"]), ""])
+        lines.extend(["## Portfolio Management 대안 합성", _demote(synthesis["markdown"]), ""])
     if result.get("calculations"):
         lines.extend(["## 참고 계산", *[f"- {c['label']}: {c['value']} (계산식: {c['formula']}; 가정: {c['assumptions']})" for c in result["calculations"]], ""])
     if result.get("guardrailFlags"):
@@ -1103,7 +1103,7 @@ if __name__ == "__main__":
     srv = create_server(PORT)
     print("==========================================================")
     print(f"  KIS AI 가상오피스 (Python venv): http://{HOST}:{PORT}")
-    print("  에이전트: AI 총괄 매니저 · IB·PF · 종합금융본부 · 홀세일 · 리테일(PB) · 심사·리스크관리부 · 법무지원부 · 투자·재무관리부")
+    print("  에이전트: AI 총괄 매니저 · IB·PF · Portfolio Management · 홀세일 · 리테일(PB) · 리스크관리본부 · 법무지원부 · 상품부")
     print("  모델 엔진: GitHub Copilot (Hermes Provider: copilot)")
     print("  업무 기록 폴더: work_records/")
     print("==========================================================")

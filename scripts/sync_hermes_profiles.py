@@ -26,7 +26,7 @@ PROFILES_DIR = HERMES_HOME / "profiles"
 STAFF_PROMPTS = ROOT_DIR / "profiles" / "staff_prompts.json"
 
 # office/core/events.js의 CANONICAL_STAFF_ORDER와 같은 순서
-AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"]
+AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "product"]
 AGENT_COLOR = {
     "project_manager": "#3b6ea5",
     "ibpf": "#2b7a78",
@@ -35,13 +35,13 @@ AGENT_COLOR = {
     "retail": "#2e6b4f",
     "risk": "#b7791f",
     "legal": "#8b3a62",
-    "postmgmt": "#475569",
+    "product": "#475569",
 }
 # 대시보드 개편 전(과거 버전) 프로필. 데스크탑 BOTS에 남아 있으면 삭제한다.
 LEGACY_PROFILES = [
     "jeonggayeon", "kimsangwoo", "kimuijae", "leejungmoo",
     "leesoo", "kimyujin", "namseohyun", "choimangi",
-    "engineer", "aidev", "ib", "pb", "trading", "kis-dev", "digital",
+    "postmgmt", "engineer", "aidev", "ib", "pb", "trading", "kis-dev", "digital",
 ]
 
 

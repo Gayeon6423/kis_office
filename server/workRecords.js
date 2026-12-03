@@ -49,7 +49,7 @@ export function buildRequestMarkdown(taskId, eventText, result) {
   if (!Object.keys(reports).length) lines.push("(응답한 직원이 없습니다)", "");
   const reviews = (result.discussion || []).filter((entry) => entry.round2?.markdown);
   if (reviews.length) lines.push("## 상호 검토", ...reviews.flatMap((entry) => [`### ${label(entry.agent)}`, demote(entry.round2.markdown), ""]));
-  if (result.synthesis?.markdown) lines.push("## 종합금융본부 대안 합성", demote(result.synthesis.markdown), "");
+  if (result.synthesis?.markdown) lines.push("## Portfolio Management 대안 합성", demote(result.synthesis.markdown), "");
   if ((result.calculations || []).length) lines.push("## 참고 계산", ...result.calculations.map((c) => `- ${c.label}: ${c.value} (계산식: ${c.formula}; 가정: ${c.assumptions})`), "");
   if ((result.guardrailFlags || []).length) lines.push("## 참고 주의사항", ...result.guardrailFlags.map((flag) => `- ${flag}`), "");
   return `${lines.filter((line) => line !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;

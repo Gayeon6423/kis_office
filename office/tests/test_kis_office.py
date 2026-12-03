@@ -23,7 +23,7 @@ import attachment_text
 import markdown_lite
 from run_office import DEPARTMENTS, ROOT_DIR, STAFF_ORDER, create_server
 
-AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"]
+AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "product"]
 REQUIRED_SECTIONS = ["- 소속:", "## 핵심 책임", "## 판단 기준"]
 
 
@@ -205,7 +205,7 @@ def test_prompts_and_final_report_materials() -> None:
     roster = run_office.load_roster()
     risk = next(s for s in roster if s["id"] == "risk")
     prompt = run_office.build_staff_report_prompt("하남 EDC 인프라 PF 신규 딜 접수", risk, roster, notes=["외부 발송 전 법무지원부 검수가 필요합니다."])
-    assert "하남 EDC 인프라 PF 신규 딜 접수" in prompt and "심사·리스크관리부 (심사·한도 매니저)" in prompt
+    assert "하남 EDC 인프라 PF 신규 딜 접수" in prompt and "리스크관리본부 (사후관리 및 리스크 매니저)" in prompt
     assert "AI 총괄 매니저 (업무 총괄·보고서 작성)" in prompt, "teammates must be listed"
     assert "참고 주의사항" in prompt and "법무지원부 검수" in prompt
     assert "D-22 사전협의" not in prompt, "role definition lives in the Hermes profile (SOUL.md), not in the prompt"
@@ -435,7 +435,7 @@ def test_final_report_success_builds_html_and_title(monkeypatch, fake_hermes_hom
     assert report["markdown"] == markdown_lite.with_request(markdown, "신규 딜") and "<h2>업무 지시</h2>" in report["html"]
     assert "<h1>[KIS-9] 가상 금리 검토</h1>" in report["html"]
     assert "<script>" not in report["html"] and "&lt;script&gt;" in report["html"]
-    assert report["incompleteReasons"] == ["미응답 부서: 리테일(PB)", "심사·리스크관리부: 상호 검토 미완료", "종합금융본부: 대안 합성 미완료"]
+    assert report["incompleteReasons"] == ["미응답 부서: 리테일(PB)", "리스크관리본부: 상호 검토 미완료", "Portfolio Management: 대안 합성 미완료"]
     label, profile, prompt = prompts[0]
     assert (label, profile) == ("final-report", "project_manager")
     for fragment in ("리스크 답변 가상", "법무 평문", "검토 내용 가상", "합성 내용 가상", "L: V", "주의 가상", "이번에 호출하지 않은 관련 부서: IB·PF", "가상 딜을 진행할까요?"):
@@ -547,7 +547,7 @@ def test_server_staff_prompt_and_two_stage_api_writes_work_records(server_port, 
         staff_payload = json.loads(resp.read().decode("utf-8"))
     assert sorted(staff_payload["staff"]) == sorted(AGENT_IDS)
     assert staff_payload["staff"]["project_manager"]["name"] == "AI 총괄 매니저"
-    assert staff_payload["staff"]["retail"]["role"] == "리테일 조달 매니저"
+    assert staff_payload["staff"]["retail"]["role"] == "개인자산관리 전문가"
 
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/profiles/project_manager/SOUL.md") as resp:
         assert "## 핵심 책임" in resp.read().decode("utf-8")
@@ -603,7 +603,7 @@ def test_server_staff_prompt_and_two_stage_api_writes_work_records(server_port, 
     assert final["report"]["markdown"].index("## 업무 지시") < final["report"]["markdown"].index("## 결론")
     document = Document(str(folder / "최종보고서.docx"))
     texts = [paragraph.text for paragraph in document.paragraphs]
-    assert texts[0].startswith("미완성 항목:") and "심사·리스크관리부: 상호 검토 미완료" in texts[0] and "추가 토론" not in texts[0] and "zzz" not in texts[0]
+    assert texts[0].startswith("미완성 항목:") and "리스크관리본부: 상호 검토 미완료" in texts[0] and "추가 토론" not in texts[0] and "zzz" not in texts[0]
     assert texts.index("업무 지시") < texts.index("결론") and "가상 금리" in texts
     assert "취합본" not in " ".join(texts)
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/report/KIS-PYTEST-01.docx") as response:

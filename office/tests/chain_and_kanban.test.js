@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const officeRoot = path.resolve(__dirname, "..");
 const kisRoot = path.resolve(officeRoot, "..");
 
-const AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
+const AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "product"];
 
 // 1. 8개 에이전트 역할 정의서(SOUL.md)·프롬프트 저장소·캐릭터 이미지 존재 검증
 assert.deepStrictEqual(STAFF_ORDER, AGENT_IDS);
@@ -84,7 +84,8 @@ for (const id of AGENT_IDS) {
     .split("## 핵심 책임\n")[1]
     .split("\n\n## 판단 기준")[0]
     .split("\n")
-    .map((line) => line.replace(/^[a-f]\.\s*/, ""));
+    .filter((line) => line.trim())
+    .map((line) => line.replace(/^[a-k]\.\s*/, ""));
   assert.ok(r.headline.includes("핵심 책임"), `${id} template headline must describe role responsibilities`);
   assert.deepStrictEqual(Array.from(r.bullets), coreResponsibilities, `${id} fallback must use its SOUL.md core responsibilities`);
   reports[id] = r;
@@ -128,7 +129,7 @@ const fixture = makeMockOffice();
 const kanbanTasks = [
   { id: "t1", title: "디지털 심사 일정 등록", assignee: "project_manager", status: "running", updated_at: 5 },
   { id: "t2", title: "IB·PF 딜 카드 작성", assignee: "ib", status: "running", updated_at: 4 },
-  { id: "t3", title: "종합금융본부 스크리닝", assignee: "comprehensive", status: "running", updated_at: 3 },
+  { id: "t3", title: "Portfolio Management 스크리닝", assignee: "comprehensive", status: "running", updated_at: 3 },
   { id: "t4", title: "홀세일 셀다운 수요 점검", assignee: "wholesale", status: "running", updated_at: 2 },
   { id: "t5", title: "리테일 금리 비교", assignee: "retail", status: "review", updated_at: 1 }
 ];

@@ -1,6 +1,6 @@
 // KIS AI 가상오피스 — 8개 AI 에이전트 오피스 & 에이전트 선택형 구조화 '업무 보고' · 통합 '업무 결과물' 시스템
-// 2층(2F): AI 총괄 매니저(업무 총괄·보고서 작성) · IB·PF(딜 소싱 매니저) · 종합금융본부(투자운용 리드·허브) · 홀세일(기관 조달·세일즈 매니저)
-// 1층(1F): 리테일(PB)(리테일 조달 매니저) · 심사·리스크관리부(심사·한도 매니저) · 법무지원부(법무·컴플라이언스 매니저) · 투자·재무관리부(사후관리·재무 매니저)
+// 2층(2F): AI 총괄 매니저(업무 총괄·보고서 작성) · IB·PF(딜 소싱 매니저) · Portfolio Management(투자운용 리드·허브) · 홀세일(기관 세일즈 매니저)
+// 1층(1F): 리테일(PB)(개인자산관리 전문가) · 리스크관리본부(사후관리 및 리스크 매니저) · 법무지원부(법무·컴플라이언스 매니저) · 상품부(금융 상품 전문가)
 // 캐릭터는 절대 모니터에 가려지지 않도록 책상 옆 전면(z-index: 10)에 배치되며, 작업 시 옆 책상의 컴퓨터가 켜짐(PC ON).
 
 const DEPT_COLOR = {
@@ -11,19 +11,19 @@ const DEPT_COLOR = {
   retail:        "#2e6b4f",
   risk:          "#b7791f",
   legal:         "#8b3a62",
-  postmgmt:      "#475569"
+  product:      "#475569"
 };
 
 // 소속(부서)명 — 에이전트 id와 같은 코드를 사용한다.
 const DEPT_LABEL = {
   project_manager:       "AI 총괄 매니저",
   ibpf:          "IB·PF",
-  comprehensive: "종합금융본부",
+  comprehensive: "Portfolio Management",
   wholesale:     "홀세일",
   retail:        "리테일(PB)",
-  risk:          "심사·리스크관리부",
+  risk:          "리스크관리본부",
   legal:         "법무지원부",
-  postmgmt:      "투자·재무관리부"
+  product:      "상품부"
 };
 
 // 화면에 표시하는 에이전트 이름: "AI 총괄 매니저 (업무 총괄·보고서 작성)"
@@ -59,14 +59,14 @@ const ZONES = {
   // 2F 4석 (파티션으로 구분된 4개 방 중심)
   project_manager_desk:       { x: 14, floor: 2, label: "2F AI 총괄 매니저 (업무 총괄·보고서 작성)",             dept: "project_manager",       screenTag: "REPORT" },
   ibpf_desk:          { x: 33, floor: 2, label: "2F IB·PF (딜 소싱 매니저)",          dept: "ibpf",          screenTag: "DEAL CARD" },
-  comprehensive_desk: { x: 52, floor: 2, label: "2F 종합금융본부 (투자운용 리드·허브)",  dept: "comprehensive", screenTag: "HUB·ALLOC" },
-  wholesale_desk:     { x: 71, floor: 2, label: "2F 홀세일 (기관 조달·세일즈)",         dept: "wholesale",     screenTag: "SELL-DOWN" },
+  comprehensive_desk: { x: 52, floor: 2, label: "2F Portfolio Management (투자운용 리드·허브)",  dept: "comprehensive", screenTag: "HUB·ALLOC" },
+  wholesale_desk:     { x: 71, floor: 2, label: "2F 홀세일 (기관 세일즈)",         dept: "wholesale",     screenTag: "SELL-DOWN" },
 
   // 1F 4석 (우드 파티션으로 구분된 4개 부스 중심)
   retail_desk:        { x: 14, floor: 1, label: "1F 리테일(PB) (조달 매니저)",          dept: "retail",        screenTag: "IMA·어음" },
-  risk_desk:          { x: 33, floor: 1, label: "1F 심사·리스크관리부 (심사·한도)",     dept: "risk",          screenTag: "NCR·한도" },
+  risk_desk:          { x: 33, floor: 1, label: "1F 리스크관리본부 (사후관리·리스크)",     dept: "risk",          screenTag: "NCR·한도" },
   legal_desk:         { x: 52, floor: 1, label: "1F 법무지원부 (법무·컴플라이언스)",     dept: "legal",         screenTag: "계약·준법" },
-  postmgmt_desk:      { x: 71, floor: 1, label: "1F 투자·재무관리부 (사후관리·재무)",    dept: "postmgmt",      screenTag: "사후관리" }
+  product_desk:      { x: 71, floor: 1, label: "1F 상품부 (금융 상품)",    dept: "product",      screenTag: "상품" }
 };
 
 // 에이전트 기본 역할 정의서(SOUL.md)는 서버(/profiles/<id>/SOUL.md)에서 불러온다. '기본값 복원'에서 사용.
@@ -84,21 +84,21 @@ async function fetchDefaultPrompt(id) {
 // 사무실 화면의 이름표에 표시하는 직원 이름
 const PERSON_NAMES = {
   project_manager: "정가연", ibpf: "김상우", comprehensive: "김의재", wholesale: "이정무",
-  retail: "최만기", risk: "김유진", legal: "남서현", postmgmt: "이수"
+  retail: "최만기", risk: "김유진", legal: "남서현", product: "이수"
 };
 
 const STAFF = [
   // 2F (4명)
   { id: "project_manager",       no: "01", name: "AI 총괄 매니저",   role: "업무 총괄·보고서 작성",    affil: "AI 오피스 총괄",                                                             dept: "project_manager",       floor: 2, home: "project_manager_desk",       isLead: true },
   { id: "ibpf",          no: "02", name: "IB·PF",           role: "딜 소싱 매니저",            affil: "IB그룹 + 부동산금융(PF)그룹 + 글로벌사업부 기능 흡수",                         dept: "ibpf",          floor: 2, home: "ibpf_desk",          isLead: true },
-  { id: "comprehensive", no: "03", name: "종합금융본부",      role: "투자운용 리드 · 허브",       affil: "종합금융본부 (기업금융운용부·글로벌투자운용부·대체투자운용부·자산분석투자부·IMA투자부)", dept: "comprehensive", floor: 2, home: "comprehensive_desk", isLead: true },
-  { id: "wholesale",     no: "04", name: "홀세일",           role: "기관 조달·세일즈 매니저",     affil: "홀세일 (법인·기관 영업)",                                                    dept: "wholesale",     floor: 2, home: "wholesale_desk",     isLead: true },
+  { id: "comprehensive", no: "03", name: "Portfolio Management",      role: "투자운용 리드 · 허브",       affil: "Portfolio Management (기업금융운용부·글로벌투자운용부·대체투자운용부·자산분석투자부·IMA투자부)", dept: "comprehensive", floor: 2, home: "comprehensive_desk", isLead: true },
+  { id: "wholesale",     no: "04", name: "홀세일",           role: "기관 세일즈 매니저",     affil: "홀세일 (법인·기관 영업)",                                                    dept: "wholesale",     floor: 2, home: "wholesale_desk",     isLead: true },
 
   // 1F (4명)
-  { id: "retail",        no: "05", name: "리테일(PB)",       role: "리테일 조달 매니저",         affil: "리테일 (PB·WM)",                                                           dept: "retail",        floor: 1, home: "retail_desk",        isLead: true },
-  { id: "risk",          no: "06", name: "심사·리스크관리부",  role: "심사·한도 매니저",          affil: "심사부/글로벌심사부 + 리스크관리부",                                           dept: "risk",          floor: 1, home: "risk_desk",          isLead: true },
+  { id: "retail",        no: "05", name: "리테일(PB)",       role: "개인자산관리 전문가",         affil: "리테일 (PB·WM)",                                                           dept: "retail",        floor: 1, home: "retail_desk",        isLead: true },
+  { id: "risk",          no: "06", name: "리스크관리본부",  role: "사후관리 및 리스크 매니저",          affil: "심사부·글로벌심사부·리스크관리부·투자관리부·재무관리부",                                           dept: "risk",          floor: 1, home: "risk_desk",          isLead: true },
   { id: "legal",         no: "07", name: "법무지원부",        role: "법무·컴플라이언스 매니저",    affil: "법무지원부/해외법무지원부 + 준법감시",                                         dept: "legal",         floor: 1, home: "legal_desk",         isLead: true },
-  { id: "postmgmt",      no: "08", name: "투자·재무관리부",    role: "사후관리·재무 매니저",       affil: "투자관리부 + 재무관리부 + 결제업무부",                                         dept: "postmgmt",      floor: 1, home: "postmgmt_desk",      isLead: true }
+  { id: "product",      no: "08", name: "상품부",    role: "금융 상품 전문가",       affil: "펀드상품부 · 채권상품부",                                         dept: "product",      floor: 1, home: "product_desk",      isLead: true }
 ];
 
 const SEARCH_PARAMS = new URLSearchParams(location.search);
@@ -634,7 +634,7 @@ function buildDiscussionMarkup(d) {
   const entries = (d.discussion || []).map((entry) => `<article><b>${escapeHtml(DEPT_LABEL[entry.agent] || entry.agent)}</b>
     <p>답변</p><pre style="${pre}">${escapeHtml(entry.round1?.markdown || "미응답")}</pre>
     ${entry.round2 ? `<p>상호 검토 후</p><pre style="${pre}">${escapeHtml(entry.round2.markdown)}</pre>` : ""}</article>`).join("");
-  const synthesis = d.synthesis?.markdown ? `<article><b>종합금융본부 대안 합성</b><pre style="${pre}">${escapeHtml(d.synthesis.markdown)}</pre></article>` : "";
+  const synthesis = d.synthesis?.markdown ? `<article><b>Portfolio Management 대안 합성</b><pre style="${pre}">${escapeHtml(d.synthesis.markdown)}</pre></article>` : "";
   if (d.requestHtml) return `<details class="deliverable-doc__section"><summary><h4 style="display:inline">업무 요청·직원 답변 기록</h4></summary><div class="report-markdown">${d.requestHtml}</div></details>`;
   return entries || synthesis ? `<details class="deliverable-doc__section"><summary><h4 style="display:inline">토론 기록 (직원 답변·상호 검토)</h4></summary>${entries}${synthesis}</details>` : "";
 }

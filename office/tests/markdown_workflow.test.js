@@ -24,7 +24,7 @@ const fakeHermesHome = fs.mkdtempSync(path.join(os.tmpdir(), "kis-hermes-home-")
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "kis-work-records-"));
 process.env.HERMES_HOME = fakeHermesHome;
 process.env.KIS_WORK_DIR = workDir;
-const AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
+const AGENT_IDS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "product"];
 for (const id of AGENT_IDS) fs.mkdirSync(path.join(fakeHermesHome, "profiles", id), { recursive: true });
 
 // 마크다운 변환: 이스케이프·제목·목록·표·강조·바깥 코드펜스
@@ -145,7 +145,7 @@ assert.strictEqual(limitSpawn.calls.length, 1);
 const roster = await loadRoster();
 const risk = roster.find((member) => member.id === "risk");
 const staffPrompt = buildStaffReportPrompt(eventText, risk, roster);
-assert.ok(staffPrompt.includes("심사·리스크관리부 (심사·한도 매니저)") && staffPrompt.includes("AI 총괄 매니저 (업무 총괄·보고서 작성)"));
+assert.ok(staffPrompt.includes("리스크관리본부 (사후관리 및 리스크 매니저)") && staffPrompt.includes("AI 총괄 매니저 (업무 총괄·보고서 작성)"));
 assert.ok(!staffPrompt.includes("JSON"));
 
 // 최종 보고서: 마크다운 → HTML, 제목 추출, 미응답·미완료 사유 기록
@@ -227,7 +227,7 @@ try {
     discussion: [], synthesis: null, errors: [{ agent: "legal", phase: "round2", code: "timeout", message: "시간 초과" }]
   };
   const requestMd = buildRequestMarkdown("KIS-../TEST 03", eventText, record);
-  assert.ok(requestMd.includes("## 업무 요청") && requestMd.includes(`> ${eventText}`) && requestMd.includes("### 리테일(PB) (리테일 조달 매니저)"));
+  assert.ok(requestMd.includes("## 업무 요청") && requestMd.includes(`> ${eventText}`) && requestMd.includes("### 리테일(PB) (개인자산관리 전문가)"));
   assert.ok(requestMd.includes("법무지원부(round2) — 시간 초과") && !requestMd.includes("\n# 결론"), "직원 답변의 제목은 한 단계 아래로 내려간다");
   assert.strictEqual(safeTaskId("KIS-../TEST 03"), "KIS-TEST03");
   const { saveWorkRecord, saveFinalReportFiles } = await import("../../server/workRecords.js");

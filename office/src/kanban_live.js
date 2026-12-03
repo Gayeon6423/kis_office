@@ -26,11 +26,11 @@
     blog: "retail",
     risk: "risk",
     legal: "legal",
-    postmgmt: "postmgmt",
-    shortform: "postmgmt"
+    product: "product",
+    shortform: "product"
   };
 
-  const DEPTS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "postmgmt"];
+  const DEPTS = ["project_manager", "ibpf", "comprehensive", "wholesale", "retail", "risk", "legal", "product"];
   const PENDING_STATUSES = new Set([
     "queued", "todo", "triage", "ready", "scheduled", "review", "blocked", "failed"
   ]);

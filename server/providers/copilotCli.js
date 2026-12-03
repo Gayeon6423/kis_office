@@ -26,12 +26,12 @@ const workflowFor = (category) => WORKFLOWS[category] || GENERAL_WORKFLOW;
 export const STAFF_ROSTER = [
   { id: "project_manager", name: "AI 총괄 매니저", role: "업무 총괄·보고서 작성" },
   { id: "ibpf", name: "IB·PF", role: "딜 소싱 매니저" },
-  { id: "comprehensive", name: "종합금융본부", role: "투자운용 리드 · 허브" },
-  { id: "wholesale", name: "홀세일", role: "기관 조달·세일즈 매니저" },
-  { id: "retail", name: "리테일(PB)", role: "리테일 조달 매니저" },
-  { id: "risk", name: "심사·리스크관리부", role: "심사·한도 매니저" },
+  { id: "comprehensive", name: "Portfolio Management", role: "투자운용 리드 · 허브" },
+  { id: "wholesale", name: "홀세일", role: "기관 세일즈 매니저" },
+  { id: "retail", name: "리테일(PB)", role: "개인자산관리 전문가" },
+  { id: "risk", name: "리스크관리본부", role: "사후관리 및 리스크 매니저" },
   { id: "legal", name: "법무지원부", role: "법무·컴플라이언스 매니저" },
-  { id: "postmgmt", name: "투자·재무관리부", role: "사후관리·재무 매니저" }
+  { id: "product", name: "상품부", role: "금융 상품 전문가" }
 ];
 export const STAFF_ORDER = STAFF_ROSTER.map((s) => s.id);
 
@@ -143,7 +143,7 @@ export function buildSynthesisPrompt(eventText, question, reports, reviews, rost
     `부서별 답변:\n${peerMarkdown(reports, roster, "")}`,
     reviewText ? `상호 검토:\n${reviewText}` : "",
     calculations.length ? `참고 계산:\n${calculationLines(calculations)}` : "",
-    "종합금융본부 허브로서 위 작업 결과를 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 작업 결과 반영 내용, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
+    "Portfolio Management 허브로서 위 작업 결과를 모아 실행 가능한 대안 2~3개를 만들고 하나를 추천하라. 대안마다 핵심 내용, 부서별 작업 결과 반영 내용, 남은 리스크와 완화책, 실행 순서(담당·기한)를 쓰고, 추천이 틀릴 수 있는 조건도 밝혀라.",
     "마크다운으로 자유롭게 쓴다. 코드펜스는 쓰지 않는다."
   ].filter(Boolean).join("\n");
 }
@@ -163,7 +163,7 @@ export function buildFinalReportPrompt(eventText, staffReports, roster, missingI
     classification ? `업무 유형: ${classification.label}. 대표의 최종 결정 질문: ${classification.decisionQuestion}` : "",
     `## 직원 답변\n${agentMarkdownBlocks(roster, staffReports) || "(응답한 직원 없음)"}`,
     reviews ? `## 상호 검토\n${reviews}` : "",
-    workflow.synthesis?.markdown ? `## 종합금융본부 대안 합성\n${workflow.synthesis.markdown}` : "",
+    workflow.synthesis?.markdown ? `## Portfolio Management 대안 합성\n${workflow.synthesis.markdown}` : "",
     (workflow.calculations || []).length ? `## 참고 계산\n${calculationLines(workflow.calculations)}` : "",
     `미응답 부서: ${names(missingIds)}. 이 부서의 작업 내용은 추정하지 말고 보고서에 '미응답'으로 적어라.`,
     unselectedIds.length ? `이번에 호출하지 않은 관련 부서: ${names(unselectedIds)}.` : "",
@@ -472,7 +472,7 @@ function compileAnswers({ roster, staffReports, discussion, synthesis, missingId
     "## 직원 답변",
     agentMarkdownBlocks(roster, staffReports) || "(응답한 직원이 없습니다)",
     discussion.some((entry) => entry.round2) ? `## 상호 검토\n${discussion.filter((entry) => entry.round2).map((entry) => `### ${roster.find((s) => s.id === entry.agent)?.name || entry.agent}\n${entry.round2.markdown}`).join("\n\n")}` : "",
-    synthesis?.markdown ? `## 종합금융본부 대안 합성\n${synthesis.markdown}` : ""
+    synthesis?.markdown ? `## Portfolio Management 대안 합성\n${synthesis.markdown}` : ""
   ].filter(Boolean).join("\n\n");
 }
 
