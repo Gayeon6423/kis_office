@@ -1851,6 +1851,7 @@ async function triggerMarketEvent(input, options = {}) {
   task.progressErrors = result.errors || [];
   task.progress = liveProgress;
   task.requestId = pendingTaskId;
+  task.id = pendingTaskId; // 대시보드 표시 이름을 저장 폴더명과 동일하게 맞춘다.
   task.epoch = epoch;
   task.classification = result.classification;
   task.discussion = result.discussion || [];
