@@ -85,7 +85,7 @@ for (const id of AGENT_IDS) {
     .split("\n\n## 판단 기준")[0]
     .split("\n")
     .filter((line) => line.trim())
-    .map((line) => line.replace(/^[a-k]\.\s*/, ""));
+    .map((line) => line.replace(/^[a-m]\.\s*/, ""));
   assert.ok(r.headline.includes("핵심 책임"), `${id} template headline must describe role responsibilities`);
   assert.deepStrictEqual(Array.from(r.bullets), coreResponsibilities, `${id} fallback must use its SOUL.md core responsibilities`);
   reports[id] = r;

@@ -2,8 +2,8 @@
   "funding_rates": {
     "label": "조달·금리",
     "stages": [
-      ["wholesale"],
-      ["retail", "comprehensive"],
+      ["wholesale", "retail"],
+      ["comprehensive"],
       ["risk"],
       ["legal"]
     ]
@@ -22,8 +22,7 @@
     "stages": [
       ["risk"],
       ["ibpf"],
-      ["comprehensive"],
-      ["wholesale"],
+      ["comprehensive", "wholesale"],
       ["legal"]
     ]
   },
@@ -31,8 +30,8 @@
     "label": "조건변경",
     "stages": [
       ["ibpf"],
-      ["risk"],
       ["comprehensive"],
+      ["risk"],
       ["legal"]
     ]
   },
@@ -46,10 +45,10 @@
     ]
   },
   "client_report": {
-    "label": "고객 리포트",
+    "label": "IMA 고객 리포트",
     "stages": [
+      ["comprehensive"],
       ["retail"],
-      ["comprehensive", "product"],
       ["legal"]
     ]
   },
@@ -77,6 +76,13 @@
       ["legal"]
     ]
   },
+  "fund_holdings_report": {
+    "label": "고객 보유 펀드 현황 설명",
+    "stages": [
+      ["product"],
+      ["retail"]
+    ]
+  },
   "ima_planning": {
     "label": "IMA 모집 계획·수익률 협의",
     "stages": [
@@ -87,7 +93,8 @@
   "fund_market_trend": {
     "label": "펀드 시장·판매 동향 분석",
     "stages": [
-      ["retail", "wholesale"]
+      ["wholesale", "product"],
+      ["retail"]
     ]
   },
   "guardrail_concern": {
