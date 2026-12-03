@@ -5,7 +5,7 @@
   },
   "new_deal": {
     "label": "신규 딜",
-    "stages": [["ibpf"], ["risk"], ["comprehensive"], ["legal"], ["postmgmt"]]
+    "stages": [["ibpf"], ["comprehensive"], ["risk"], ["legal"], ["postmgmt"]]
   },
   "early_warning": {
     "label": "사후관리·조기경보",
@@ -26,6 +26,22 @@
   "regular_report": {
     "label": "정기 보고",
     "stages": [["postmgmt", "wholesale", "retail"], ["comprehensive"], ["risk"]]
+  },
+  "fund_launch": {
+    "label": "신규 펀드 출시·영업 준비",
+    "stages": [["retail"], ["legal"]]
+  },
+  "product_sales": {
+    "label": "상품 라인업·매각 영업",
+    "stages": [["retail"], ["legal"]]
+  },
+  "ima_planning": {
+    "label": "IMA 모집 계획·수익률 협의",
+    "stages": [["comprehensive"], ["retail"]]
+  },
+  "fund_market_trend": {
+    "label": "펀드 시장·판매 동향 분석",
+    "stages": [["retail", "wholesale"]]
   },
   "guardrail_concern": {
     "label": "가드레일 위반 의심",

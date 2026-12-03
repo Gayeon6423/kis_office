@@ -776,6 +776,14 @@ function buildDeliverableHtmlDocument(d) {
 </html>`;
 }
 
+// 다운로드 전에 파일 이름을 입력받는다(취소하면 null). 확장자는 자동으로 붙이고 파일명에 쓸 수 없는 문자는 제거한다.
+function askDownloadName(d, ext) {
+  const input = window.prompt("저장할 파일 이름을 입력하세요 (확장자 제외)", `${d.id}_통합업무보고서`);
+  if (input === null) return null;
+  const base = input.replace(/[\\/:*?"<>|]/g, "").replace(/\.[A-Za-z0-9]{1,5}$/, "").trim() || `${d.id}_통합업무보고서`;
+  return `${base}.${ext}`;
+}
+
 function downloadBlob(filename, content, mime) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -1975,8 +1983,10 @@ if (els.downloadHtmlBtn) {
   els.downloadHtmlBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
     if (!d || !d.report) return;
-    downloadBlob(`${d.id}_통합업무보고서.html`, buildDeliverableHtmlDocument(d), "text/html;charset=utf-8");
-    log("업무 결과물 다운로드", `${d.id} 통합 보고서를 HTML 파일로 저장했습니다.`, "success");
+    const filename = askDownloadName(d, "html");
+    if (!filename) return;
+    downloadBlob(filename, buildDeliverableHtmlDocument(d), "text/html;charset=utf-8");
+    log("업무 결과물 다운로드", `${filename} 파일로 저장했습니다.`, "success");
   });
 }
 
@@ -1984,8 +1994,10 @@ if (els.downloadMdBtn) {
   els.downloadMdBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
     if (!d || !d.report) return;
-    downloadBlob(`${d.id}_통합업무보고서.md`, buildDeliverablePlainText(d), "text/markdown;charset=utf-8");
-    log("업무 결과물 다운로드", `${d.id} 통합 보고서를 마크다운 파일로 저장했습니다.`, "success");
+    const filename = askDownloadName(d, "md");
+    if (!filename) return;
+    downloadBlob(filename, buildDeliverablePlainText(d), "text/markdown;charset=utf-8");
+    log("업무 결과물 다운로드", `${filename} 파일로 저장했습니다.`, "success");
   });
 }
 
@@ -1993,11 +2005,13 @@ if (els.downloadWordBtn) {
   els.downloadWordBtn.addEventListener("click", async () => {
     const d = getSelectedDeliverable();
     if (!d || !d.report) return;
+    const docxName = askDownloadName(d, "docx");
+    if (!docxName) return;
     try {
       const response = await fetch(`/api/report/${encodeURIComponent(d.requestId)}.docx`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      downloadBlob(`${d.id}_통합업무보고서.docx`, await response.blob(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-      log("업무 결과물 다운로드", `${d.id} 통합 보고서를 Word(.docx) 파일로 저장했습니다.`, "success");
+      downloadBlob(docxName, await response.blob(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      log("업무 결과물 다운로드", `${docxName} 파일로 저장했습니다.`, "success");
       return;
     } catch (error) {
       log("Word 파일 대체 저장", `서버에 저장된 Word 파일을 받지 못해(${error.message}) 화면 내용으로 만든 Word 문서로 대신 저장합니다.`, "warn");
@@ -2005,8 +2019,9 @@ if (els.downloadWordBtn) {
     const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="UTF-8" /><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--></head>
 <body>${buildDeliverableBodyMarkup(d)}</body></html>`;
-    downloadBlob(`${d.id}_통합업무보고서.doc`, wordHtml, "application/msword;charset=utf-8");
-    log("업무 결과물 다운로드", `${d.id} 통합 보고서를 Word 파일로 저장했습니다.`, "success");
+    const docName = docxName.replace(/\.docx$/, ".doc");
+    downloadBlob(docName, wordHtml, "application/msword;charset=utf-8");
+    log("업무 결과물 다운로드", `${docName} 파일로 저장했습니다.`, "success");
   });
 }
 
@@ -2014,8 +2029,14 @@ if (els.downloadPdfBtn) {
   els.downloadPdfBtn.addEventListener("click", () => {
     const d = getSelectedDeliverable();
     if (!d || !d.report || !els.printArea) return;
+    const filename = askDownloadName(d, "pdf");
+    if (!filename) return;
     els.printArea.innerHTML = buildDeliverableBodyMarkup(d);
-    log("업무 결과물 PDF 저장", `인쇄 창에서 프린터를 'PDF로 저장'으로 선택하면 ${d.id} 통합 보고서가 PDF로 저장됩니다.`, "info");
+    log("업무 결과물 PDF 저장", `인쇄 창에서 프린터를 'PDF로 저장'으로 선택하면 ${filename} 파일로 저장됩니다.`, "info");
+    // 브라우저는 문서 제목을 PDF 기본 파일명으로 사용한다.
+    const originalTitle = document.title;
+    document.title = filename.replace(/\.pdf$/, "");
+    window.addEventListener("afterprint", () => { document.title = originalTitle; }, { once: true });
     setTimeout(() => window.print(), 60);
   });
 }
